@@ -1,0 +1,49 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "sqlite"
+  url      = env("DATABASE_URL")
+}
+
+model SocialAccount {
+  id          String       @id @default(cuid())
+  platform    String       // "INSTAGRAM" | "X" | "LINKEDIN" | "TIKTOK" | "YOUTUBE"
+  name        String
+  handle      String
+  accessToken String?
+  webhookUrl  String?
+  isActive    Boolean      @default(true)
+  createdAt   DateTime     @default(now())
+  targets     PostTarget[]
+}
+
+model Post {
+  id           String       @id @default(cuid())
+  content      String
+  mediaUrls    String       @default("[]") // JSON array of local paths
+  status       String       @default("DRAFT") // "DRAFT" | "SCHEDULED" | "PUBLISHED" | "FAILED"
+  scheduledAt  DateTime?
+  publishedAt  DateTime?
+  errorMessage String?
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  targets      PostTarget[]
+
+  @@index([status, scheduledAt])
+}
+
+model PostTarget {
+  id              String        @id @default(cuid())
+  postId          String
+  socialAccountId String
+  platformStatus  String        @default("PENDING") // "PENDING" | "PUBLISHED" | "FAILED"
+  externalPostId  String?
+  error           String?
+  post            Post          @relation(fields: [postId], references: [id], onDelete: Cascade)
+  socialAccount   SocialAccount @relation(fields: [socialAccountId], references: [id], onDelete: Cascade)
+
+  @@index([postId])
+  @@index([socialAccountId])
+}
