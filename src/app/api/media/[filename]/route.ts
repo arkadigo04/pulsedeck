@@ -2,10 +2,33 @@ import { createReadStream } from "node:fs";
 import { stat } from "node:fs/promises";
 import { Readable } from "node:stream";
 import { NextRequest, NextResponse } from "next/server";
-import { resolveSafeMediaPath } from "@/lib/media";
+import {
+  AUTH_COOKIE_NAME,
+  isAuthDisabled,
+  verifySessionToken,
+} from "@/lib/auth";
+import { resolveSafeMediaPath, verifyMediaSignature } from "@/lib/media";
 
 function nodeStreamToWeb(nodeStream: ReturnType<typeof createReadStream>) {
   return Readable.toWeb(nodeStream) as unknown as ReadableStream<Uint8Array>;
+}
+
+async function isAuthorizedMediaRequest(
+  request: NextRequest,
+  filename: string
+): Promise<boolean> {
+  if (isAuthDisabled()) {
+    return true;
+  }
+
+  const exp = request.nextUrl.searchParams.get("exp");
+  const sig = request.nextUrl.searchParams.get("sig");
+  if (exp && sig && verifyMediaSignature(filename, exp, sig)) {
+    return true;
+  }
+
+  const token = request.cookies.get(AUTH_COOKIE_NAME)?.value;
+  return verifySessionToken(token);
 }
 
 export async function GET(
@@ -13,8 +36,13 @@ export async function GET(
   context: { params: Promise<{ filename: string }> }
 ) {
   const { filename } = await context.params;
-  const resolved = resolveSafeMediaPath(filename);
 
+  const authorized = await isAuthorizedMediaRequest(request, filename);
+  if (!authorized) {
+    return NextResponse.json({ error: "Unauthorized" }, { status: 401 });
+  }
+
+  const resolved = resolveSafeMediaPath(filename);
   if (!resolved) {
     return NextResponse.json({ error: "Archivo inválido" }, { status: 400 });
   }
@@ -64,7 +92,7 @@ export async function GET(
         "Content-Length": String(chunkSize),
         "Content-Range": `bytes ${start}-${end}/${fileSize}`,
         "Accept-Ranges": "bytes",
-        "Cache-Control": "public, max-age=31536000, immutable",
+        "Cache-Control": "private, max-age=3600",
       },
     });
   }
@@ -76,7 +104,7 @@ export async function GET(
       "Content-Type": resolved.mimeType,
       "Content-Length": String(fileSize),
       "Accept-Ranges": "bytes",
-      "Cache-Control": "public, max-age=31536000, immutable",
+      "Cache-Control": "private, max-age=3600",
     },
   });
 }

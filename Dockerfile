@@ -1,7 +1,7 @@
 # syntax=docker/dockerfile:1
 
 FROM node:22-alpine AS base
-RUN apk add --no-cache libc6-compat openssl
+RUN apk add --no-cache libc6-compat openssl su-exec
 WORKDIR /app
 
 # 1. Install dependencies
@@ -25,9 +25,9 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV NEXT_TELEMETRY_DISABLED=1
 ENV PORT=3000
-ENV HOSTNAME=0.0.0.0
+ENV HOSTNAME="0.0.0.0"
 
-# Install Prisma CLI globally so container startup can run `prisma migrate deploy` offline
+# Install Prisma CLI globally so container startup can run migrations offline
 RUN npm install -g prisma@6.19.3 && npm cache clean --force
 
 RUN addgroup --system --gid 1001 nodejs && \
@@ -41,8 +41,6 @@ COPY --chmod=755 docker-entrypoint.sh ./docker-entrypoint.sh
 
 RUN mkdir -p /app/data /app/uploads && \
     chown -R nextjs:nodejs /app/data /app/uploads
-
-USER nextjs
 
 EXPOSE 3000
 

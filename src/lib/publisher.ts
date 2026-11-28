@@ -1,3 +1,4 @@
+import { signMediaUrl } from "@/lib/media";
 import { prisma } from "@/lib/prisma";
 import { parseMediaUrls, serializePost, type PublicPost } from "@/lib/serializers";
 import type { SocialPlatform } from "@/lib/types";
@@ -36,11 +37,17 @@ function getPublicBaseUrl(): string {
 export function toAbsoluteMediaUrls(mediaUrls: string[]): string[] {
   const baseUrl = getPublicBaseUrl();
   return mediaUrls.map((url) => {
-    if (url.startsWith("http://") || url.startsWith("https://")) {
-      return url;
+    const trimmed = url.trim();
+    if (trimmed.startsWith("/api/media/")) {
+      const rawName = trimmed.slice("/api/media/".length).split("?")[0];
+      const signedPath = signMediaUrl(decodeURIComponent(rawName));
+      return `${baseUrl}${signedPath}`;
     }
-    const path = url.startsWith("/") ? url : `/${url}`;
-    return `${baseUrl}${path}`;
+    if (trimmed.startsWith("http://") || trimmed.startsWith("https://")) {
+      return trimmed;
+    }
+    const normalizedPath = trimmed.startsWith("/") ? trimmed : `/${trimmed}`;
+    return `${baseUrl}${normalizedPath}`;
   });
 }
 

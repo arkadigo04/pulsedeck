@@ -12,11 +12,13 @@ const PUBLIC_PATHS = [
   "/apple-touch-icon.png",
   "/robots.txt",
   "/api/cron/publish",
+  "/api/health",
 ];
 
 function isPublicPath(pathname: string): boolean {
   if (PUBLIC_PATHS.includes(pathname)) return true;
   if (pathname.startsWith("/api/auth/")) return true;
+  if (pathname.startsWith("/api/media/")) return true;
   if (pathname.startsWith("/icons/")) return true;
   if (pathname.startsWith("/_next/")) return true;
   return false;

@@ -48,7 +48,10 @@ export function resolveAllowedMediaType(
       rawExt && EXT_TO_MIME[rawExt] === normalizedMime
         ? rawExt
         : MIME_TO_EXT[normalizedMime];
-    return { ext, mimeType: normalizedMime === "image/jpg" ? "image/jpeg" : normalizedMime };
+    return {
+      ext,
+      mimeType: normalizedMime === "image/jpg" ? "image/jpeg" : normalizedMime,
+    };
   }
 
   if (rawExt && EXT_TO_MIME[rawExt]) {
@@ -84,4 +87,52 @@ export function resolveSafeMediaPath(filename: string): {
   }
 
   return { filePath: resolved, mimeType };
+}
+
+function getMediaSigningSecret(): string | null {
+  const secret = process.env.AUTH_SECRET?.trim();
+  return secret && secret.length > 0 ? secret : null;
+}
+
+function computeMediaHmac(filename: string, exp: string, secret: string): string {
+  return crypto
+    .createHmac("sha256", secret)
+    .update(`${filename}:${exp}`)
+    .digest("hex");
+}
+
+export function signMediaUrl(filename: string, ttlSeconds = 86400): string {
+  const safeName = path.basename(filename);
+  const basePath = `/api/media/${encodeURIComponent(safeName)}`;
+  const secret = getMediaSigningSecret();
+
+  if (!secret || !SAFE_FILENAME_RE.test(safeName)) {
+    return basePath;
+  }
+
+  const exp = String(Math.floor(Date.now() / 1000) + ttlSeconds);
+  const sig = computeMediaHmac(safeName, exp, secret);
+  return `${basePath}?exp=${exp}&sig=${sig}`;
+}
+
+export function verifyMediaSignature(
+  filename: string,
+  exp: string,
+  sig: string
+): boolean {
+  if (!SAFE_FILENAME_RE.test(filename)) return false;
+  if (!/^\d+$/.test(exp) || !/^[a-f0-9]{64}$/i.test(sig)) return false;
+
+  const secret = getMediaSigningSecret();
+  if (!secret) return false;
+
+  const expSeconds = Number.parseInt(exp, 10);
+  if (expSeconds <= Math.floor(Date.now() / 1000)) {
+    return false;
+  }
+
+  const expected = computeMediaHmac(filename, exp, secret);
+  const a = Buffer.from(sig.toLowerCase(), "hex");
+  const b = Buffer.from(expected, "hex");
+  return a.length === b.length && crypto.timingSafeEqual(a, b);
 }
