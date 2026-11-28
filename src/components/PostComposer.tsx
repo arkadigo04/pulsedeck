@@ -62,9 +62,11 @@ function pickInitialPreviewNetwork(accounts: PublicSocialAccount[]): PreviewNetw
 export function PostComposer({
   accounts,
   initialPost,
+  initialDate = null,
 }: {
   accounts: PublicSocialAccount[];
   initialPost: PublicPost | null;
+  initialDate?: string | null;
 }) {
   const router = useRouter();
   const fileInputRef = useRef<HTMLInputElement | null>(null);
@@ -75,12 +77,16 @@ export function PostComposer({
       ? [accounts[0].id]
       : [];
 
+  const defaultScheduledLocal = initialPost
+    ? toLocalDatetimeValue(initialPost.scheduledAt)
+    : initialDate && /^\d{4}-\d{2}-\d{2}$/.test(initialDate)
+      ? `${initialDate}T10:00`
+      : "";
+
   const [selectedIds, setSelectedIds] = useState<string[]>(initialSelectedIds);
   const [content, setContent] = useState(initialPost?.content ?? "");
   const [mediaUrls, setMediaUrls] = useState<string[]>(initialPost?.mediaUrls ?? []);
-  const [scheduledLocal, setScheduledLocal] = useState<string>(
-    toLocalDatetimeValue(initialPost?.scheduledAt)
-  );
+  const [scheduledLocal, setScheduledLocal] = useState<string>(defaultScheduledLocal);
 
   const [mobileTab, setMobileTab] = useState<"editor" | "preview">("editor");
   const [previewNetwork, setPreviewNetwork] = useState<PreviewNetwork>(() =>

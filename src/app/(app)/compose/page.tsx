@@ -8,9 +8,10 @@ export const dynamic = "force-dynamic";
 export default async function ComposePage({
   searchParams,
 }: {
-  searchParams: Promise<{ id?: string }>;
+  searchParams: Promise<{ id?: string; date?: string }>;
 }) {
-  const { id } = await searchParams;
+  const { id, date } = await searchParams;
+  const validDate = date && /^\d{4}-\d{2}-\d{2}$/.test(date) ? date : null;
 
   const [activeAccounts, existingPost] = await Promise.all([
     prisma.socialAccount.findMany({
@@ -52,6 +53,7 @@ export default async function ComposePage({
     <PostComposer
       accounts={activeAccounts.map(sanitizeAccount)}
       initialPost={existingPost ? serializePost(existingPost) : null}
+      initialDate={validDate}
     />
   );
 }

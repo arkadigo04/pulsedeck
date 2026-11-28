@@ -11,6 +11,7 @@ const PUBLIC_PATHS = [
   "/favicon.ico",
   "/apple-touch-icon.png",
   "/robots.txt",
+  "/api/cron/publish",
 ];
 
 function isPublicPath(pathname: string): boolean {
