@@ -1,16 +1,29 @@
 import type { Post, PostTarget, SocialAccount } from "@prisma/client";
-import type { PostStatus, SocialPlatform } from "@/lib/types";
+import { parseExtraConfig, type AccountExtraConfig } from "@/lib/publishers/types";
+import { AUTH_MODES, type AuthMode, type PostStatus, type SocialPlatform } from "@/lib/types";
+
+export interface PublicAccountConfig {
+  privacyLevel?: AccountExtraConfig["privacyLevel"];
+  privacyStatus?: AccountExtraConfig["privacyStatus"];
+  defaultTitle?: string;
+}
 
 export interface PublicSocialAccount {
   id: string;
   platform: SocialPlatform;
+  authMode: AuthMode;
   name: string;
   handle: string;
+  externalAccountId: string | null;
   webhookUrl: string | null;
   isActive: boolean;
   createdAt: string;
+  tokenExpiresAt: string | null;
   hasAccessToken: boolean;
   tokenPreview: string | null;
+  hasRefreshToken: boolean;
+  hasExtraSecrets: boolean;
+  publicConfig: PublicAccountConfig;
 }
 
 export interface PublicPostTarget {
@@ -36,6 +49,10 @@ export interface PublicPost {
   targets: PublicPostTarget[];
 }
 
+export function isValidAuthMode(value: unknown): value is AuthMode {
+  return typeof value === "string" && (AUTH_MODES as readonly string[]).includes(value);
+}
+
 export function sanitizeAccount(account: SocialAccount): PublicSocialAccount {
   const rawToken = account.accessToken?.trim() ?? "";
   const hasAccessToken = rawToken.length > 0;
@@ -45,16 +62,39 @@ export function sanitizeAccount(account: SocialAccount): PublicSocialAccount {
       : "••••"
     : null;
 
+  const hasRefreshToken = Boolean(account.refreshToken && account.refreshToken.trim().length > 0);
+  const parsedConfig = parseExtraConfig(account.configJson);
+  const hasExtraSecrets = Boolean(
+    parsedConfig.apiKey || parsedConfig.apiSecret || parsedConfig.accessSecret
+  );
+
+  const publicConfig: PublicAccountConfig = {};
+  if (parsedConfig.privacyLevel) {
+    publicConfig.privacyLevel = parsedConfig.privacyLevel;
+  }
+  if (parsedConfig.privacyStatus) {
+    publicConfig.privacyStatus = parsedConfig.privacyStatus;
+  }
+  if (parsedConfig.defaultTitle) {
+    publicConfig.defaultTitle = parsedConfig.defaultTitle;
+  }
+
   return {
     id: account.id,
     platform: account.platform as SocialPlatform,
+    authMode: account.authMode === "NATIVE" ? "NATIVE" : "WEBHOOK",
     name: account.name,
     handle: account.handle,
+    externalAccountId: account.externalAccountId,
     webhookUrl: account.webhookUrl,
     isActive: account.isActive,
     createdAt: account.createdAt.toISOString(),
+    tokenExpiresAt: account.tokenExpiresAt ? account.tokenExpiresAt.toISOString() : null,
     hasAccessToken,
     tokenPreview,
+    hasRefreshToken,
+    hasExtraSecrets,
+    publicConfig,
   };
 }
 

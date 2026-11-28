@@ -1,33 +1,20 @@
 import { signMediaUrl } from "@/lib/media";
 import { prisma } from "@/lib/prisma";
+import { InstagramPublisher } from "@/lib/publishers/instagram";
+import { LinkedInPublisher } from "@/lib/publishers/linkedin";
+import { TikTokPublisher } from "@/lib/publishers/tiktok";
+import {
+  parseExtraConfig,
+  type PlatformPublisher,
+  type PublishContext,
+  type PublishResult,
+} from "@/lib/publishers/types";
+import { XPublisher } from "@/lib/publishers/x";
+import { YouTubePublisher } from "@/lib/publishers/youtube";
 import { parseMediaUrls, serializePost, type PublicPost } from "@/lib/serializers";
-import type { SocialPlatform } from "@/lib/types";
+import type { AuthMode, SocialPlatform } from "@/lib/types";
 
-export interface PublishContext {
-  postId: string;
-  targetId: string;
-  platform: SocialPlatform;
-  accountName: string;
-  handle: string;
-  content: string;
-  mediaUrls: string[];
-  scheduledAt: string | null;
-  publishedAt: string;
-  webhookUrl: string | null;
-  accessToken: string | null;
-}
-
-export interface PublishResult {
-  success: boolean;
-  externalPostId?: string | null;
-  error?: string | null;
-}
-
-export interface PlatformPublisher {
-  readonly id: string;
-  supports(context: PublishContext): boolean;
-  publish(context: PublishContext): Promise<PublishResult>;
-}
+export type { PlatformPublisher, PublishContext, PublishResult };
 
 function getPublicBaseUrl(): string {
   const raw = process.env.PUBLIC_BASE_URL?.trim() || "http://localhost:3000";
@@ -55,7 +42,10 @@ class WebhookPublisher implements PlatformPublisher {
   readonly id = "webhook";
 
   supports(context: PublishContext): boolean {
-    return Boolean(context.webhookUrl && context.webhookUrl.trim().length > 0);
+    return (
+      context.authMode === "WEBHOOK" &&
+      Boolean(context.webhookUrl && context.webhookUrl.trim().length > 0)
+    );
   }
 
   async publish(context: PublishContext): Promise<PublishResult> {
@@ -128,18 +118,20 @@ class WebhookPublisher implements PlatformPublisher {
   }
 }
 
-/**
- * Registry of platform-native publishers. Add direct API connectors (X, LinkedIn, Meta)
- * here so they take precedence over generic webhook publishing when configured.
- */
-const NATIVE_PUBLISHERS: PlatformPublisher[] = [];
+const NATIVE_PUBLISHERS: PlatformPublisher[] = [
+  new InstagramPublisher(),
+  new XPublisher(),
+  new LinkedInPublisher(),
+  new TikTokPublisher(),
+  new YouTubePublisher(),
+];
 const FALLBACK_WEBHOOK_PUBLISHER = new WebhookPublisher();
 
 function resolvePublisher(context: PublishContext): PlatformPublisher | null {
-  for (const publisher of NATIVE_PUBLISHERS) {
-    if (publisher.supports(context)) {
-      return publisher;
-    }
+  if (context.authMode === "NATIVE") {
+    return (
+      NATIVE_PUBLISHERS.find((publisher) => publisher.supports(context)) ?? null
+    );
   }
   if (FALLBACK_WEBHOOK_PUBLISHER.supports(context)) {
     return FALLBACK_WEBHOOK_PUBLISHER;
@@ -179,25 +171,37 @@ export async function publishPost(postId: string): Promise<PublicPost | null> {
 
   const now = new Date();
   const publishedAtIso = now.toISOString();
-  const absoluteMediaUrls = toAbsoluteMediaUrls(parseMediaUrls(post.mediaUrls));
+  const rawMediaUrls = parseMediaUrls(post.mediaUrls);
+  const absoluteMediaUrls = toAbsoluteMediaUrls(rawMediaUrls);
 
   for (const target of post.targets) {
     if (target.platformStatus === "PUBLISHED") {
       continue;
     }
 
+    const authMode: AuthMode =
+      target.socialAccount.authMode === "NATIVE" ? "NATIVE" : "WEBHOOK";
+
     const context: PublishContext = {
       postId: post.id,
       targetId: target.id,
       platform: target.socialAccount.platform as SocialPlatform,
+      authMode,
       accountName: target.socialAccount.name,
       handle: target.socialAccount.handle,
       content: post.content,
       mediaUrls: absoluteMediaUrls,
+      rawMediaUrls,
       scheduledAt: post.scheduledAt ? post.scheduledAt.toISOString() : null,
       publishedAt: publishedAtIso,
       webhookUrl: target.socialAccount.webhookUrl,
       accessToken: target.socialAccount.accessToken,
+      externalAccountId: target.socialAccount.externalAccountId,
+      refreshToken: target.socialAccount.refreshToken,
+      tokenExpiresAt: target.socialAccount.tokenExpiresAt
+        ? target.socialAccount.tokenExpiresAt.toISOString()
+        : null,
+      config: parseExtraConfig(target.socialAccount.configJson),
     };
 
     const publisher = resolvePublisher(context);
@@ -206,7 +210,10 @@ export async function publishPost(postId: string): Promise<PublicPost | null> {
         where: { id: target.id },
         data: {
           platformStatus: "FAILED",
-          error: "Sin webhook ni conector configurado",
+          error:
+            authMode === "NATIVE"
+              ? `No hay conector nativo disponible para ${context.platform}`
+              : "Sin webhook ni conector configurado",
         },
       });
       continue;

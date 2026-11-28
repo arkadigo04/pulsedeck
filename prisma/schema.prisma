@@ -8,15 +8,20 @@ datasource db {
 }
 
 model SocialAccount {
-  id          String       @id @default(cuid())
-  platform    String       // "INSTAGRAM" | "X" | "LINKEDIN" | "TIKTOK" | "YOUTUBE"
-  name        String
-  handle      String
-  accessToken String?
-  webhookUrl  String?
-  isActive    Boolean      @default(true)
-  createdAt   DateTime     @default(now())
-  targets     PostTarget[]
+  id                String       @id @default(cuid())
+  platform          String       // "INSTAGRAM" | "X" | "LINKEDIN" | "TIKTOK" | "YOUTUBE"
+  authMode          String       @default("WEBHOOK") // "WEBHOOK" | "NATIVE"
+  name              String
+  handle            String
+  externalAccountId String?      // IG User ID, LinkedIn URN, YouTube Channel ID
+  accessToken       String?
+  refreshToken      String?
+  tokenExpiresAt    DateTime?
+  configJson        String?      // Platform-specific JSON config (OAuth 1.0a keys, privacy, etc.)
+  webhookUrl        String?
+  isActive          Boolean      @default(true)
+  createdAt         DateTime     @default(now())
+  targets           PostTarget[]
 }
 
 model Post {

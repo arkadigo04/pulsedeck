@@ -8,6 +8,10 @@ export const SOCIAL_PLATFORMS = [
 
 export type SocialPlatform = (typeof SOCIAL_PLATFORMS)[number];
 
+export const AUTH_MODES = ["WEBHOOK", "NATIVE"] as const;
+
+export type AuthMode = (typeof AUTH_MODES)[number];
+
 export const POST_STATUSES = [
   "DRAFT",
   "SCHEDULED",

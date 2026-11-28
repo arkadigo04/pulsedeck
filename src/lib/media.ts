@@ -89,6 +89,37 @@ export function resolveSafeMediaPath(filename: string): {
   return { filePath: resolved, mimeType };
 }
 
+export function resolveLocalMediaFromUrl(mediaUrl: string): {
+  filename: string;
+  filePath: string;
+  mimeType: string;
+} | null {
+  const cleanPath = mediaUrl.trim().split("?")[0];
+  if (!cleanPath.startsWith("/api/media/")) {
+    return null;
+  }
+
+  const encoded = cleanPath.slice("/api/media/".length);
+  let filename: string;
+  try {
+    filename = decodeURIComponent(encoded);
+  } catch {
+    return null;
+  }
+
+  const resolved = resolveSafeMediaPath(filename);
+  if (!resolved) {
+    return null;
+  }
+
+  return { filename, ...resolved };
+}
+
+export function isVideoMediaUrl(mediaUrl: string): boolean {
+  const cleanPath = mediaUrl.trim().split("?")[0].toLowerCase();
+  return cleanPath.endsWith(".mp4") || cleanPath.endsWith(".mov");
+}
+
 function getMediaSigningSecret(): string | null {
   const secret = process.env.AUTH_SECRET?.trim();
   return secret && secret.length > 0 ? secret : null;
