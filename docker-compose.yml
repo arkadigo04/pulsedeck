@@ -9,9 +9,10 @@ services:
       - "3000:3000"
     environment:
       DATABASE_URL: ${DATABASE_URL:-file:/app/data/pulsedeck.db}
+      UPLOAD_DIR: ${UPLOAD_DIR:-/app/uploads}
       APP_PASSWORD: ${APP_PASSWORD:-}
       AUTH_SECRET: ${AUTH_SECRET:-}
       DISABLE_APP_AUTH: ${DISABLE_APP_AUTH:-false}
     volumes:
       - ./data:/app/data
-      - ./uploads:/app/public/uploads
+      - ./uploads:/app/uploads

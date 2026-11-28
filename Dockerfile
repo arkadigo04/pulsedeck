@@ -39,8 +39,8 @@ COPY --from=builder --chown=nextjs:nodejs /app/.next/standalone ./
 COPY --from=builder --chown=nextjs:nodejs /app/.next/static ./.next/static
 COPY --chmod=755 docker-entrypoint.sh ./docker-entrypoint.sh
 
-RUN mkdir -p /app/data /app/public/uploads && \
-    chown -R nextjs:nodejs /app/data /app/public/uploads
+RUN mkdir -p /app/data /app/uploads && \
+    chown -R nextjs:nodejs /app/data /app/uploads
 
 USER nextjs
 

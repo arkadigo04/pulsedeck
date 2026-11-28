@@ -1,7 +1,7 @@
 #!/bin/sh
 set -e
 
-mkdir -p /app/data /app/public/uploads
+mkdir -p /app/data "${UPLOAD_DIR:-/app/uploads}"
 
 echo "[PulseDeck] Running Prisma migrations..."
 prisma migrate deploy
