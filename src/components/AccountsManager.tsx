@@ -1,6 +1,6 @@
 "use client";
 
-import { useState, FormEvent } from "react";
+import { useEffect, useState, FormEvent } from "react";
 import {
   Cpu,
   Eye,
@@ -17,6 +17,8 @@ import {
   Webhook,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
+import { Drawer } from "vaul";
 import { PLATFORM_CONFIG } from "@/lib/platforms";
 import type { PublicSocialAccount } from "@/lib/serializers";
 import {
@@ -24,8 +26,8 @@ import {
   type AuthMode,
   type SocialPlatform,
 } from "@/lib/types";
+import { useMediaQuery } from "@/lib/use-media-query";
 import { PlatformBadge, PlatformIcon } from "@/components/PlatformIcon";
-import { ToastStack, useToasts } from "@/components/Toast";
 
 interface FormState {
   platform: SocialPlatform;
@@ -114,6 +116,7 @@ export function AccountsManager({
 }: {
   initialAccounts: PublicSocialAccount[];
 }) {
+  const isDesktop = useMediaQuery("(min-width: 768px)");
   const [accounts, setAccounts] = useState<PublicSocialAccount[]>(initialAccounts);
   const [isModalOpen, setIsModalOpen] = useState(false);
   const [editingAccount, setEditingAccount] = useState<PublicSocialAccount | null>(
@@ -128,7 +131,19 @@ export function AccountsManager({
   const [togglingId, setTogglingId] = useState<string | null>(null);
   const [confirmDeleteId, setConfirmDeleteId] = useState<string | null>(null);
   const [deletingId, setDeletingId] = useState<string | null>(null);
-  const { toasts, pushToast, dismissToast } = useToasts();
+
+  useEffect(() => {
+    if (!isModalOpen) return;
+    function handleKeyDown(event: KeyboardEvent) {
+      if (event.key === "Escape" && !saving) {
+        setIsModalOpen(false);
+        setEditingAccount(null);
+        setFormError(null);
+      }
+    }
+    window.addEventListener("keydown", handleKeyDown);
+    return () => window.removeEventListener("keydown", handleKeyDown);
+  }, [isModalOpen, saving]);
 
   function openCreateModal() {
     setEditingAccount(null);
@@ -255,10 +270,10 @@ export function AccountsManager({
         setAccounts((prev) =>
           prev.map((item) => (item.id === saved.id ? saved : item))
         );
-        pushToast("success", `Cuenta @${saved.handle} actualizada.`);
+        toast.success(`Cuenta @${saved.handle} actualizada.`);
       } else {
         setAccounts((prev) => [saved, ...prev]);
-        pushToast("success", `Cuenta @${saved.handle} conectada.`);
+        toast.success(`Cuenta @${saved.handle} conectada.`);
       }
 
       setSaving(false);
@@ -285,21 +300,20 @@ export function AccountsManager({
       };
 
       if (!response.ok || !data.account) {
-        pushToast("error", data.error ?? "No se pudo cambiar el estado.");
+        toast.error(data.error ?? "No se pudo cambiar el estado.");
         return;
       }
 
       setAccounts((prev) =>
         prev.map((item) => (item.id === account.id ? data.account! : item))
       );
-      pushToast(
-        "success",
+      toast.success(
         data.account.isActive
           ? `@${account.handle} activada.`
           : `@${account.handle} pausada.`
       );
     } catch {
-      pushToast("error", "Error de red al actualizar el estado.");
+      toast.error("Error de red al actualizar el estado.");
     } finally {
       setTogglingId(null);
     }
@@ -319,16 +333,15 @@ export function AccountsManager({
       };
 
       if (!response.ok || !data.ok) {
-        pushToast("error", data.error ?? "No se pudo verificar la conexión.");
+        toast.error(data.error ?? "No se pudo verificar la conexión.");
         return;
       }
 
-      pushToast(
-        "success",
+      toast.success(
         data.detail ?? data.message ?? "Conexión verificada con éxito."
       );
     } catch {
-      pushToast("error", "Error al contactar con el endpoint de prueba.");
+      toast.error("Error al contactar con el endpoint de prueba.");
     } finally {
       setTestingId(null);
     }
@@ -342,15 +355,15 @@ export function AccountsManager({
       });
       if (!response.ok) {
         const data = (await response.json()) as { error?: string };
-        pushToast("error", data.error ?? "No se pudo eliminar la cuenta.");
+        toast.error(data.error ?? "No se pudo eliminar la cuenta.");
         return;
       }
 
       setAccounts((prev) => prev.filter((item) => item.id !== account.id));
       setConfirmDeleteId(null);
-      pushToast("success", `Cuenta @${account.handle} eliminada.`);
+      toast.success(`Cuenta @${account.handle} eliminada.`);
     } catch {
-      pushToast("error", "Error de conexión al eliminar la cuenta.");
+      toast.error("Error de conexión al eliminar la cuenta.");
     } finally {
       setDeletingId(null);
     }
@@ -358,48 +371,571 @@ export function AccountsManager({
 
   const nativeGuide = NATIVE_HELP[form.platform];
 
+  const modalBody = (
+    <>
+      <div className="flex items-center justify-between border-b border-silver px-5 py-4 sm:px-6">
+        <h2
+          id="account-modal-title"
+          className="font-display text-[19px] text-ink"
+        >
+          {editingAccount ? "Editar cuenta" : "Conectar cuenta"}
+        </h2>
+        <button
+          type="button"
+          onClick={closeModal}
+          aria-label="Cerrar"
+          className="kowalski-transition flex h-9 w-9 items-center justify-center rounded-full text-slate hover:bg-paper hover:text-ink active:scale-[0.95]"
+        >
+          <X className="h-4 w-4" />
+        </button>
+      </div>
+
+      <form
+        onSubmit={handleSubmit}
+        className="safe-bottom flex-1 space-y-5 overflow-y-auto p-5 sm:p-6"
+      >
+        {/* Platform Selector */}
+        <div>
+          <span className="mb-2 block text-[12px] font-medium text-slate">
+            Plataforma
+          </span>
+          <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+            {SOCIAL_PLATFORMS.map((platform) => {
+              const cfg = PLATFORM_CONFIG[platform];
+              const selected = form.platform === platform;
+              return (
+                <button
+                  key={platform}
+                  type="button"
+                  onClick={() => setForm((f) => ({ ...f, platform }))}
+                  className={`kowalski-transition flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 text-xs font-medium active:scale-[0.97] sm:min-h-[38px] ${
+                    selected
+                      ? "border-ink bg-ink text-white"
+                      : "border-silver bg-white text-graphite hover:border-stone/60"
+                  }`}
+                >
+                  <PlatformIcon platform={platform} className="h-3.5 w-3.5" />
+                  <span>{cfg.label}</span>
+                </button>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Auth Mode Switcher */}
+        <div>
+          <span className="mb-2 block text-[12px] font-medium text-slate">
+            Modo de conexión
+          </span>
+          <div className="grid grid-cols-2 gap-1 rounded-full border border-silver bg-paper p-1">
+            <button
+              type="button"
+              onClick={() => setForm((f) => ({ ...f, authMode: "NATIVE" }))}
+              className={`kowalski-transition flex min-h-[40px] items-center justify-center gap-1.5 rounded-full text-xs font-medium active:scale-[0.97] sm:min-h-[34px] ${
+                form.authMode === "NATIVE"
+                  ? "bg-ink text-white"
+                  : "text-slate hover:text-graphite"
+              }`}
+            >
+              <Cpu className="h-3.5 w-3.5" />
+              <span>API Nativa</span>
+            </button>
+            <button
+              type="button"
+              onClick={() => setForm((f) => ({ ...f, authMode: "WEBHOOK" }))}
+              className={`kowalski-transition flex min-h-[40px] items-center justify-center gap-1.5 rounded-full text-xs font-medium active:scale-[0.97] sm:min-h-[34px] ${
+                form.authMode === "WEBHOOK"
+                  ? "bg-ink text-white"
+                  : "text-slate hover:text-graphite"
+              }`}
+            >
+              <Webhook className="h-3.5 w-3.5" />
+              <span>Webhook</span>
+            </button>
+          </div>
+        </div>
+
+        {/* Brand Name & Handle */}
+        <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
+          <div>
+            <label
+              htmlFor="acc-name"
+              className="mb-1.5 block text-[12px] font-medium text-graphite"
+            >
+              Nombre de marca
+            </label>
+            <input
+              id="acc-name"
+              type="text"
+              required
+              value={form.name}
+              onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
+              placeholder="Mi Negocio"
+              className="kowalski-transition min-h-[44px] w-full rounded-lg border border-silver bg-white px-3 text-base text-graphite placeholder-stone outline-none focus:border-ink sm:text-[14px]"
+            />
+          </div>
+
+          <div>
+            <label
+              htmlFor="acc-handle"
+              className="mb-1.5 block text-[12px] font-medium text-graphite"
+            >
+              Handle (@usuario)
+            </label>
+            <input
+              id="acc-handle"
+              type="text"
+              required
+              value={form.handle}
+              onChange={(e) => setForm((f) => ({ ...f, handle: e.target.value }))}
+              placeholder="@minegocio"
+              className="kowalski-transition min-h-[44px] w-full rounded-lg border border-silver bg-white px-3 text-base text-graphite placeholder-stone outline-none focus:border-ink sm:text-[14px]"
+            />
+          </div>
+        </div>
+
+        {/* WEBHOOK MODE FIELDS */}
+        {form.authMode === "WEBHOOK" && (
+          <div>
+            <label
+              htmlFor="acc-webhook"
+              className="mb-1.5 block text-[12px] font-medium text-graphite"
+            >
+              Webhook URL{" "}
+              <span className="text-slate">(n8n / Make / propio)</span>
+            </label>
+            <input
+              id="acc-webhook"
+              type="url"
+              value={form.webhookUrl}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, webhookUrl: e.target.value }))
+              }
+              placeholder="https://n8n.tudominio.com/webhook/pulsedeck"
+              className="kowalski-transition min-h-[44px] w-full rounded-lg border border-silver bg-white px-3 font-mono text-base text-graphite placeholder-stone outline-none focus:border-ink sm:text-[14px]"
+            />
+          </div>
+        )}
+
+        {/* NATIVE MODE GUIDE + DYNAMIC PLATFORM FIELDS */}
+        {form.authMode === "NATIVE" && (
+          <div className="space-y-4 rounded-xl border border-silver bg-paper/65 p-4">
+            <div className="flex items-start gap-2.5 rounded-lg border border-[#0099ff]/20 bg-info-banner p-3 text-xs text-graphite">
+              <Info className="mt-0.5 h-4 w-4 shrink-0 text-action-blue" />
+              <div>
+                <p className="font-semibold text-ink">{nativeGuide.title}</p>
+                <p className="mt-0.5 leading-relaxed text-slate">
+                  {nativeGuide.guide}
+                </p>
+              </div>
+            </div>
+
+            {(form.platform === "INSTAGRAM" ||
+              form.platform === "LINKEDIN" ||
+              form.platform === "YOUTUBE") && (
+              <div>
+                <label
+                  htmlFor="acc-external-id"
+                  className="mb-1.5 block text-[12px] font-medium text-graphite"
+                >
+                  {form.platform === "INSTAGRAM"
+                    ? "IG User ID"
+                    : form.platform === "LINKEDIN"
+                      ? "Author URN"
+                      : "Channel ID (opcional)"}
+                </label>
+                <input
+                  id="acc-external-id"
+                  type="text"
+                  required={
+                    form.platform === "INSTAGRAM" || form.platform === "LINKEDIN"
+                  }
+                  value={form.externalAccountId}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      externalAccountId: e.target.value,
+                    }))
+                  }
+                  placeholder={
+                    form.platform === "INSTAGRAM"
+                      ? "17841400000000000"
+                      : form.platform === "LINKEDIN"
+                        ? "urn:li:person:AbC123 o urn:li:organization:12345"
+                        : "UCxxxxxxxxxxxxxxxx"
+                  }
+                  className="kowalski-transition min-h-[44px] w-full rounded-lg border border-silver bg-white px-3 font-mono text-base text-graphite placeholder-stone outline-none focus:border-ink sm:text-[14px]"
+                />
+              </div>
+            )}
+
+            {form.platform === "X" && (
+              <div className="space-y-3 border-t border-silver pt-3">
+                <div className="flex items-center justify-between">
+                  <span className="text-[12px] font-medium text-graphite">
+                    Claves OAuth 1.0a{" "}
+                    <span className="font-normal text-slate">
+                      (opcional, para adjuntar imágenes)
+                    </span>
+                  </span>
+                  {editingAccount?.hasExtraSecrets && !form.clearExtraSecrets && (
+                    <button
+                      type="button"
+                      onClick={() =>
+                        setForm((f) => ({
+                          ...f,
+                          apiKey: "",
+                          apiSecret: "",
+                          accessSecret: "",
+                          clearExtraSecrets: true,
+                        }))
+                      }
+                      className="text-[11px] font-medium text-[#c5221f] hover:underline"
+                    >
+                      Borrar claves OAuth 1.0a
+                    </button>
+                  )}
+                </div>
+
+                <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
+                  <input
+                    type="password"
+                    disabled={form.clearExtraSecrets}
+                    value={form.apiKey}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, apiKey: e.target.value }))
+                    }
+                    placeholder={
+                      editingAccount?.hasExtraSecrets
+                        ? "API Key (guardada)"
+                        : "API Key"
+                    }
+                    aria-label="X API Key"
+                    className="kowalski-transition min-h-[44px] w-full rounded-lg border border-silver bg-white px-3 font-mono text-base text-graphite placeholder-stone outline-none focus:border-ink disabled:opacity-50 sm:text-[14px]"
+                  />
+                  <input
+                    type="password"
+                    disabled={form.clearExtraSecrets}
+                    value={form.apiSecret}
+                    onChange={(e) =>
+                      setForm((f) => ({ ...f, apiSecret: e.target.value }))
+                    }
+                    placeholder={
+                      editingAccount?.hasExtraSecrets
+                        ? "API Secret (guardado)"
+                        : "API Secret"
+                    }
+                    aria-label="X API Secret"
+                    className="kowalski-transition min-h-[44px] w-full rounded-lg border border-silver bg-white px-3 font-mono text-base text-graphite placeholder-stone outline-none focus:border-ink disabled:opacity-50 sm:text-[14px]"
+                  />
+                  <input
+                    type="password"
+                    disabled={form.clearExtraSecrets}
+                    value={form.accessSecret}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        accessSecret: e.target.value,
+                      }))
+                    }
+                    placeholder={
+                      editingAccount?.hasExtraSecrets
+                        ? "Access Secret (guardado)"
+                        : "Access Secret"
+                    }
+                    aria-label="X Access Secret"
+                    className="kowalski-transition min-h-[44px] w-full rounded-lg border border-silver bg-white px-3 font-mono text-base text-graphite placeholder-stone outline-none focus:border-ink disabled:opacity-50 sm:text-[14px]"
+                  />
+                </div>
+              </div>
+            )}
+
+            {form.platform === "TIKTOK" && (
+              <div>
+                <label
+                  htmlFor="acc-tiktok-privacy"
+                  className="mb-1.5 block text-[12px] font-medium text-graphite"
+                >
+                  Privacidad por defecto
+                </label>
+                <select
+                  id="acc-tiktok-privacy"
+                  value={form.privacyLevel}
+                  onChange={(e) =>
+                    setForm((f) => ({
+                      ...f,
+                      privacyLevel: e.target.value as FormState["privacyLevel"],
+                    }))
+                  }
+                  className="kowalski-transition min-h-[44px] w-full rounded-lg border border-silver bg-white px-3 text-base text-graphite outline-none focus:border-ink sm:text-[14px]"
+                >
+                  <option value="SELF_ONLY">
+                    SELF_ONLY (Solo yo · ideal sin auditoría)
+                  </option>
+                  <option value="PUBLIC_TO_EVERYONE">
+                    PUBLIC_TO_EVERYONE (Público)
+                  </option>
+                  <option value="MUTUAL_FOLLOW_FRIENDS">
+                    MUTUAL_FOLLOW_FRIENDS (Amigos)
+                  </option>
+                  <option value="FOLLOWER_OF_CREATOR">
+                    FOLLOWER_OF_CREATOR (Seguidores)
+                  </option>
+                </select>
+              </div>
+            )}
+
+            {form.platform === "YOUTUBE" && (
+              <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
+                <div>
+                  <label
+                    htmlFor="acc-yt-privacy"
+                    className="mb-1.5 block text-[12px] font-medium text-graphite"
+                  >
+                    Privacidad por defecto
+                  </label>
+                  <select
+                    id="acc-yt-privacy"
+                    value={form.privacyStatus}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        privacyStatus: e.target.value as FormState["privacyStatus"],
+                      }))
+                    }
+                    className="kowalski-transition min-h-[44px] w-full rounded-lg border border-silver bg-white px-3 text-base text-graphite outline-none focus:border-ink sm:text-[14px]"
+                  >
+                    <option value="private">private (Privado)</option>
+                    <option value="unlisted">unlisted (Oculto)</option>
+                    <option value="public">public (Público)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label
+                    htmlFor="acc-yt-title"
+                    className="mb-1.5 block text-[12px] font-medium text-graphite"
+                  >
+                    Título fallback (opcional)
+                  </label>
+                  <input
+                    id="acc-yt-title"
+                    type="text"
+                    value={form.defaultTitle}
+                    onChange={(e) =>
+                      setForm((f) => ({
+                        ...f,
+                        defaultTitle: e.target.value,
+                      }))
+                    }
+                    placeholder="Nuevo Short"
+                    className="kowalski-transition min-h-[44px] w-full rounded-lg border border-silver bg-white px-3 text-base text-graphite placeholder-stone outline-none focus:border-ink sm:text-[14px]"
+                  />
+                </div>
+              </div>
+            )}
+          </div>
+        )}
+
+        {/* Access Token */}
+        <div>
+          <div className="mb-1.5 flex items-center justify-between">
+            <label
+              htmlFor="acc-token"
+              className="text-[12px] font-medium text-graphite"
+            >
+              Access Token{" "}
+              <span className="text-slate">
+                {form.authMode === "NATIVE" ? "(requerido)" : "(opcional)"}
+              </span>
+            </label>
+            {editingAccount?.hasAccessToken && !form.clearAccessToken && (
+              <button
+                type="button"
+                onClick={() =>
+                  setForm((f) => ({
+                    ...f,
+                    accessToken: "",
+                    clearAccessToken: true,
+                  }))
+                }
+                className="text-[11px] font-medium text-[#c5221f] hover:underline"
+              >
+                Quitar token ({editingAccount.tokenPreview})
+              </button>
+            )}
+          </div>
+
+          <div className="relative">
+            <input
+              id="acc-token"
+              type={showTokenInput ? "text" : "password"}
+              disabled={form.clearAccessToken}
+              value={form.accessToken}
+              onChange={(e) =>
+                setForm((f) => ({ ...f, accessToken: e.target.value }))
+              }
+              placeholder={
+                form.clearAccessToken
+                  ? "Se eliminará al guardar"
+                  : editingAccount?.hasAccessToken
+                    ? "Dejar vacío para mantener el actual"
+                    : form.authMode === "NATIVE"
+                      ? nativeGuide.tokenHint
+                      : "Bearer token o secreto opcional"
+              }
+              autoComplete="new-password"
+              className="kowalski-transition min-h-[44px] w-full rounded-lg border border-silver bg-white py-2 pr-12 pl-3 font-mono text-base text-graphite placeholder-stone outline-none focus:border-ink disabled:opacity-50 sm:text-[14px]"
+            />
+            <button
+              type="button"
+              onClick={() => setShowTokenInput((prev) => !prev)}
+              aria-label={showTokenInput ? "Ocultar token" : "Mostrar token"}
+              className="kowalski-transition absolute top-1/2 right-1 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-slate hover:text-ink active:scale-[0.95]"
+            >
+              {showTokenInput ? (
+                <EyeOff className="h-4 w-4" />
+              ) : (
+                <Eye className="h-4 w-4" />
+              )}
+            </button>
+          </div>
+        </div>
+
+        {/* Optional Refresh Token */}
+        {form.authMode === "NATIVE" &&
+          (form.platform === "TIKTOK" ||
+            form.platform === "YOUTUBE" ||
+            form.platform === "X" ||
+            form.platform === "LINKEDIN") && (
+            <div>
+              <div className="mb-1.5 flex items-center justify-between">
+                <label
+                  htmlFor="acc-refresh-token"
+                  className="text-[12px] font-medium text-graphite"
+                >
+                  Refresh Token <span className="text-slate">(opcional)</span>
+                </label>
+                {editingAccount?.hasRefreshToken && !form.clearRefreshToken && (
+                  <button
+                    type="button"
+                    onClick={() =>
+                      setForm((f) => ({
+                        ...f,
+                        refreshToken: "",
+                        clearRefreshToken: true,
+                      }))
+                    }
+                    className="text-[11px] font-medium text-[#c5221f] hover:underline"
+                  >
+                    Quitar refresh token
+                  </button>
+                )}
+              </div>
+              <input
+                id="acc-refresh-token"
+                type="password"
+                disabled={form.clearRefreshToken}
+                value={form.refreshToken}
+                onChange={(e) =>
+                  setForm((f) => ({ ...f, refreshToken: e.target.value }))
+                }
+                placeholder={
+                  form.clearRefreshToken
+                    ? "Se eliminará al guardar"
+                    : editingAccount?.hasRefreshToken
+                      ? "Guardado (dejar vacío para mantener)"
+                      : "Refresh token OAuth 2.0"
+                }
+                autoComplete="new-password"
+                className="kowalski-transition min-h-[44px] w-full rounded-lg border border-silver bg-white px-3 font-mono text-base text-graphite placeholder-stone outline-none focus:border-ink disabled:opacity-50 sm:text-[14px]"
+              />
+            </div>
+          )}
+
+        <label className="flex min-h-[44px] cursor-pointer items-center gap-2.5 text-xs font-medium text-graphite">
+          <input
+            type="checkbox"
+            checked={form.isActive}
+            onChange={(e) =>
+              setForm((f) => ({ ...f, isActive: e.target.checked }))
+            }
+            className="h-4 w-4 rounded border-silver accent-ink"
+          />
+          <span>Cuenta activa para programar publicaciones</span>
+        </label>
+
+        {formError && (
+          <div className="rounded-lg border border-[#ea4335]/30 bg-[#fef2f2] px-3 py-2 text-xs text-[#c5221f]">
+            {formError}
+          </div>
+        )}
+
+        <div className="flex items-center justify-end gap-2 border-t border-silver pt-4">
+          <button
+            type="button"
+            onClick={closeModal}
+            className="btn-ghost min-h-[44px] rounded-full px-5 text-xs font-medium sm:min-h-[38px]"
+          >
+            Cancelar
+          </button>
+          <button
+            type="submit"
+            disabled={saving}
+            className="btn-ink inline-flex min-h-[44px] items-center gap-2 rounded-full px-5 text-xs font-medium disabled:opacity-50 sm:min-h-[38px]"
+          >
+            {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
+            <span>
+              {editingAccount ? "Guardar cambios" : "Crear cuenta"}
+            </span>
+          </button>
+        </div>
+      </form>
+    </>
+  );
+
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-4 sm:flex-row sm:items-center sm:justify-between">
+      <header className="flex flex-col gap-4 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">
+          <h1 className="font-display text-[24px] leading-[1.2] text-ink sm:text-[28px]">
             Cuentas y Conectores
           </h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Conecta tus perfiles mediante API nativa directa o mediante webhooks (n8n/Make).
+          <p className="mt-1 text-[14px] text-slate">
+            Conecta tus perfiles mediante API nativa directa o webhooks (n8n/Make).
           </p>
         </div>
 
         <button
           type="button"
           onClick={openCreateModal}
-          className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-500"
+          className="btn-ink inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 text-[13px] font-medium"
         >
           <Plus className="h-4 w-4" />
-          Añadir cuenta
+          <span>Añadir cuenta</span>
         </button>
-      </div>
+      </header>
 
       {/* Accounts List */}
       {accounts.length === 0 ? (
-        <div className="flex flex-col items-center justify-center rounded-2xl border border-dashed border-zinc-800 bg-zinc-900/40 px-6 py-14 text-center">
-          <div className="flex h-12 w-12 items-center justify-center rounded-2xl border border-zinc-800 bg-zinc-900">
-            <Cpu className="h-5 w-5 text-indigo-400" />
+        <div className="surface-card flex flex-col items-center justify-center px-6 py-14 text-center">
+          <div className="flex h-11 w-11 items-center justify-center rounded-full bg-paper text-ink">
+            <Cpu className="h-5 w-5" />
           </div>
-          <h2 className="mt-4 text-sm font-semibold text-zinc-100">
+          <h2 className="font-display mt-4 text-[18px] text-ink">
             Aún no hay cuentas conectadas
           </h2>
-          <p className="mt-1 max-w-md text-xs leading-relaxed text-zinc-400">
+          <p className="mt-1 max-w-md text-[13px] leading-relaxed text-slate">
             Añade tu primera cuenta de Instagram, X, LinkedIn, TikTok o YouTube en modo API Nativa o Webhook.
           </p>
           <button
             type="button"
             onClick={openCreateModal}
-            className="mt-5 inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-indigo-500"
+            className="btn-ink mt-5 inline-flex min-h-[44px] items-center gap-2 rounded-full px-5 text-xs font-medium"
           >
             <Plus className="h-4 w-4" />
-            Conectar primera cuenta
+            <span>Conectar primera cuenta</span>
           </button>
         </div>
       ) : (
@@ -417,22 +953,20 @@ export function AccountsManager({
             return (
               <article
                 key={account.id}
-                className={`flex flex-col justify-between rounded-2xl border p-5 transition ${
-                  account.isActive
-                    ? "border-zinc-800/90 bg-zinc-900/60"
-                    : "border-zinc-800/50 bg-zinc-900/30 opacity-75"
+                className={`surface-card flex flex-col justify-between p-5 transition-opacity ${
+                  account.isActive ? "" : "opacity-65"
                 }`}
               >
                 <div className="space-y-4">
                   <div className="flex items-start justify-between gap-3">
                     <div className="min-w-0 space-y-2">
-                      <div className="flex flex-wrap items-center gap-2">
+                      <div className="flex flex-wrap items-center gap-1.5">
                         <PlatformBadge platform={account.platform} />
                         <span
-                          className={`inline-flex items-center gap-1 rounded-lg border px-2 py-0.5 text-[11px] font-medium ${
+                          className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-0.5 text-[11px] font-medium ${
                             isNative
-                              ? "border-indigo-500/30 bg-indigo-500/10 text-indigo-300"
-                              : "border-zinc-700 bg-zinc-800/80 text-zinc-300"
+                              ? "border-[#0099ff]/25 bg-info-banner text-[#007acc]"
+                              : "border-silver bg-paper text-slate"
                           }`}
                         >
                           {isNative ? (
@@ -443,11 +977,12 @@ export function AccountsManager({
                           <span>{isNative ? "API Nativa" : "Webhook"}</span>
                         </span>
                       </div>
+
                       <div>
-                        <h2 className="truncate text-base font-semibold text-zinc-100">
+                        <h2 className="truncate text-[16px] font-semibold text-ink">
                           {account.name}
                         </h2>
-                        <p className="truncate text-xs text-zinc-400">
+                        <p className="truncate text-xs text-slate">
                           @{account.handle}
                         </p>
                       </div>
@@ -463,14 +998,14 @@ export function AccountsManager({
                       aria-label={
                         account.isActive ? "Desactivar cuenta" : "Activar cuenta"
                       }
-                      className="flex shrink-0 items-center gap-2 rounded-full border border-zinc-800 bg-zinc-950/80 px-2.5 py-1 text-xs font-medium transition hover:border-zinc-700"
+                      className="btn-ghost flex min-h-[36px] shrink-0 items-center gap-2 rounded-full bg-paper/70 px-3 text-xs font-medium"
                     >
                       <span
                         className={`h-2 w-2 rounded-full ${
-                          account.isActive ? "bg-emerald-400" : "bg-zinc-600"
+                          account.isActive ? "bg-[#34a853]" : "bg-stone"
                         }`}
                       />
-                      <span className="text-zinc-300">
+                      <span className="text-graphite">
                         {isToggling
                           ? "..."
                           : account.isActive
@@ -481,49 +1016,49 @@ export function AccountsManager({
                   </div>
 
                   {/* Connector metadata */}
-                  <div className="space-y-2 rounded-xl border border-zinc-800/70 bg-zinc-950/60 p-3 text-xs">
+                  <div className="space-y-2 rounded-lg border border-silver/80 bg-paper/65 p-3 text-xs">
                     {isNative ? (
                       <>
                         {account.externalAccountId && (
-                          <div className="flex items-center gap-2 text-zinc-400">
-                            <Hash className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-                            <span className="truncate font-mono text-[11px] text-zinc-300">
+                          <div className="flex items-center gap-2 text-slate">
+                            <Hash className="h-3.5 w-3.5 shrink-0 text-stone" />
+                            <span className="truncate font-mono text-[11px] text-graphite">
                               {account.externalAccountId}
                             </span>
                           </div>
                         )}
-                        <div className="flex items-center gap-2 text-zinc-400">
-                          <KeyRound className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                        <div className="flex items-center gap-2 text-slate">
+                          <KeyRound className="h-3.5 w-3.5 shrink-0 text-stone" />
                           {account.hasAccessToken ? (
-                            <span className="font-mono text-[11px] text-emerald-400/90">
+                            <span className="font-mono text-[11px] text-graphite">
                               Token guardado ({account.tokenPreview})
                             </span>
                           ) : (
-                            <span className="text-amber-400/90">
+                            <span className="text-[#c5221f]">
                               Falta Access Token
                             </span>
                           )}
                         </div>
                         {account.hasExtraSecrets && (
-                          <div className="flex items-center gap-2 text-zinc-400">
-                            <Shield className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
-                            <span className="font-mono text-[11px] text-indigo-300">
+                          <div className="flex items-center gap-2 text-slate">
+                            <Shield className="h-3.5 w-3.5 shrink-0 text-stone" />
+                            <span className="font-mono text-[11px] text-graphite">
                               Claves OAuth 1.0a guardadas
                             </span>
                           </div>
                         )}
                         {account.platform === "TIKTOK" && (
-                          <p className="text-[11px] text-zinc-500">
+                          <p className="text-[11px] text-slate">
                             Privacidad:{" "}
-                            <span className="text-zinc-300">
+                            <span className="font-medium text-graphite">
                               {account.publicConfig.privacyLevel ?? "SELF_ONLY"}
                             </span>
                           </p>
                         )}
                         {account.platform === "YOUTUBE" && (
-                          <p className="text-[11px] text-zinc-500">
+                          <p className="text-[11px] text-slate">
                             Visibilidad:{" "}
-                            <span className="text-zinc-300">
+                            <span className="font-medium text-graphite">
                               {account.publicConfig.privacyStatus ?? "private"}
                             </span>
                           </p>
@@ -531,26 +1066,26 @@ export function AccountsManager({
                       </>
                     ) : (
                       <>
-                        <div className="flex items-center gap-2 text-zinc-400">
-                          <Webhook className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                        <div className="flex items-center gap-2 text-slate">
+                          <Webhook className="h-3.5 w-3.5 shrink-0 text-stone" />
                           {account.webhookUrl ? (
-                            <span className="truncate font-mono text-[11px] text-zinc-300">
+                            <span className="truncate font-mono text-[11px] text-graphite">
                               {account.webhookUrl}
                             </span>
                           ) : (
-                            <span className="text-zinc-600">
+                            <span className="text-stone">
                               Sin webhook configurado
                             </span>
                           )}
                         </div>
-                        <div className="flex items-center gap-2 text-zinc-400">
-                          <KeyRound className="h-3.5 w-3.5 shrink-0 text-zinc-500" />
+                        <div className="flex items-center gap-2 text-slate">
+                          <KeyRound className="h-3.5 w-3.5 shrink-0 text-stone" />
                           {account.hasAccessToken ? (
-                            <span className="font-mono text-[11px] text-emerald-400/90">
+                            <span className="font-mono text-[11px] text-graphite">
                               Bearer guardado ({account.tokenPreview})
                             </span>
                           ) : (
-                            <span className="text-zinc-600">Sin access token</span>
+                            <span className="text-stone">Sin access token</span>
                           )}
                         </div>
                       </>
@@ -559,12 +1094,12 @@ export function AccountsManager({
                 </div>
 
                 {/* Actions */}
-                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-zinc-800/70 pt-4">
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 border-t border-silver/80 pt-4">
                   <button
                     type="button"
                     onClick={() => handleTestConnection(account)}
                     disabled={!canTest || isTesting}
-                    className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-200 transition hover:border-indigo-500/40 hover:bg-indigo-500/10 hover:text-indigo-300 disabled:cursor-not-allowed disabled:opacity-40"
+                    className="btn-ghost inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium disabled:cursor-not-allowed disabled:opacity-40 sm:min-h-[36px]"
                   >
                     {isTesting ? (
                       <Loader2 className="h-3.5 w-3.5 animate-spin" />
@@ -578,7 +1113,7 @@ export function AccountsManager({
                     <button
                       type="button"
                       onClick={() => openEditModal(account)}
-                      className="inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950 px-3 py-1.5 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800"
+                      className="btn-ghost inline-flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 text-xs font-medium sm:min-h-[36px]"
                     >
                       <Pencil className="h-3.5 w-3.5" />
                       <span>Editar</span>
@@ -590,14 +1125,14 @@ export function AccountsManager({
                           type="button"
                           onClick={() => handleDelete(account)}
                           disabled={isDeleting}
-                          className="rounded-xl bg-red-600 px-2.5 py-1.5 text-xs font-medium text-white transition hover:bg-red-500 disabled:opacity-50"
+                          className="kowalski-transition min-h-[44px] rounded-full bg-[#c5221f] px-3 text-xs font-medium text-white hover:bg-[#a51d1a] active:scale-[0.97] disabled:opacity-50 sm:min-h-[36px]"
                         >
                           {isDeleting ? "..." : "Confirmar"}
                         </button>
                         <button
                           type="button"
                           onClick={() => setConfirmDeleteId(null)}
-                          className="rounded-xl border border-zinc-800 bg-zinc-950 px-2 py-1.5 text-xs text-zinc-400 hover:text-zinc-200"
+                          className="btn-ghost min-h-[44px] rounded-full px-3 text-xs font-medium sm:min-h-[36px]"
                         >
                           No
                         </button>
@@ -607,7 +1142,7 @@ export function AccountsManager({
                         type="button"
                         onClick={() => setConfirmDeleteId(account.id)}
                         aria-label={`Eliminar cuenta ${account.name}`}
-                        className="rounded-xl border border-zinc-800 bg-zinc-950 p-1.5 text-zinc-400 transition hover:border-red-500/30 hover:bg-red-500/10 hover:text-red-400"
+                        className="btn-ghost flex min-h-[44px] min-w-[44px] items-center justify-center rounded-full text-slate hover:border-[#ea4335]/40 hover:bg-[#fef2f2] hover:text-[#c5221f] sm:min-h-[36px] sm:min-w-[36px]"
                       >
                         <Trash2 className="h-3.5 w-3.5" />
                       </button>
@@ -620,546 +1155,42 @@ export function AccountsManager({
         </div>
       )}
 
-      {/* Create / Edit Modal */}
-      {isModalOpen && (
+      {/* Create / Edit Modal (Vaul Drawer on mobile, clean Side Sheet / Dialog on desktop) */}
+      {isModalOpen && !isDesktop && (
+        <Drawer.Root open onOpenChange={(open) => !open && closeModal()}>
+          <Drawer.Portal>
+            <Drawer.Overlay className="fixed inset-0 z-50 bg-ink/35 backdrop-blur-[1px]" />
+            <Drawer.Content className="fixed inset-x-0 bottom-0 z-50 flex max-h-[92dvh] flex-col rounded-t-2xl border-t border-silver bg-white shadow-2xl outline-none">
+              <div className="flex justify-center pt-3 pb-1">
+                <Drawer.Handle className="h-1.5 w-10 rounded-full bg-silver" />
+              </div>
+              <Drawer.Title className="sr-only">
+                {editingAccount ? "Editar cuenta" : "Conectar cuenta"}
+              </Drawer.Title>
+              {modalBody}
+            </Drawer.Content>
+          </Drawer.Portal>
+        </Drawer.Root>
+      )}
+
+      {isModalOpen && isDesktop && (
         <div
           role="dialog"
           aria-modal="true"
           aria-labelledby="account-modal-title"
-          className="fixed inset-0 z-50 flex items-end justify-center bg-black/70 p-0 backdrop-blur-sm sm:items-center sm:p-4"
+          className="fixed inset-0 z-50 flex items-center justify-center bg-ink/25 p-4 backdrop-blur-[1px]"
+          onClick={(e) => {
+            if (e.target === e.currentTarget) closeModal();
+          }}
         >
-          <div className="safe-bottom max-h-[92dvh] w-full max-w-lg overflow-y-auto rounded-t-2xl border border-zinc-800 bg-zinc-950 p-6 shadow-2xl sm:rounded-2xl">
-            <div className="flex items-center justify-between border-b border-zinc-800/80 pb-4">
-              <h2
-                id="account-modal-title"
-                className="text-base font-semibold text-zinc-100"
-              >
-                {editingAccount ? "Editar cuenta" : "Conectar nueva cuenta"}
-              </h2>
-              <button
-                type="button"
-                onClick={closeModal}
-                aria-label="Cerrar"
-                className="rounded-lg p-1 text-zinc-400 hover:bg-zinc-900 hover:text-zinc-200"
-              >
-                <X className="h-4 w-4" />
-              </button>
-            </div>
-
-            <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-              {/* Platform Selector */}
-              <div>
-                <span className="mb-2 block text-xs font-medium uppercase tracking-wider text-zinc-400">
-                  Plataforma
-                </span>
-                <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-                  {SOCIAL_PLATFORMS.map((platform) => {
-                    const cfg = PLATFORM_CONFIG[platform];
-                    const selected = form.platform === platform;
-                    return (
-                      <button
-                        key={platform}
-                        type="button"
-                        onClick={() => setForm((f) => ({ ...f, platform }))}
-                        className={`flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition ${
-                          selected
-                            ? cfg.pillActiveClass
-                            : "border-zinc-800 bg-zinc-900/60 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
-                        }`}
-                      >
-                        <PlatformIcon platform={platform} className="h-3.5 w-3.5" />
-                        <span>{cfg.label}</span>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-
-              {/* Auth Mode Switcher */}
-              <div>
-                <span className="mb-2 block text-xs font-medium uppercase tracking-wider text-zinc-400">
-                  Modo de conexión
-                </span>
-                <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900/70 p-1">
-                  <button
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, authMode: "NATIVE" }))}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
-                      form.authMode === "NATIVE"
-                        ? "bg-indigo-600 text-white shadow-sm"
-                        : "text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    <Cpu className="h-3.5 w-3.5" />
-                    <span>API Nativa</span>
-                  </button>
-                  <button
-                    type="button"
-                    onClick={() => setForm((f) => ({ ...f, authMode: "WEBHOOK" }))}
-                    className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
-                      form.authMode === "WEBHOOK"
-                        ? "bg-zinc-800 text-zinc-100 shadow-sm"
-                        : "text-zinc-400 hover:text-zinc-200"
-                    }`}
-                  >
-                    <Webhook className="h-3.5 w-3.5" />
-                    <span>Webhook</span>
-                  </button>
-                </div>
-              </div>
-
-              {/* Brand Name & Handle */}
-              <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
-                <div>
-                  <label
-                    htmlFor="acc-name"
-                    className="mb-1.5 block text-xs font-medium text-zinc-300"
-                  >
-                    Nombre de marca
-                  </label>
-                  <input
-                    id="acc-name"
-                    type="text"
-                    required
-                    value={form.name}
-                    onChange={(e) => setForm((f) => ({ ...f, name: e.target.value }))}
-                    placeholder="Mi Negocio"
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20"
-                  />
-                </div>
-
-                <div>
-                  <label
-                    htmlFor="acc-handle"
-                    className="mb-1.5 block text-xs font-medium text-zinc-300"
-                  >
-                    Handle (@usuario)
-                  </label>
-                  <input
-                    id="acc-handle"
-                    type="text"
-                    required
-                    value={form.handle}
-                    onChange={(e) => setForm((f) => ({ ...f, handle: e.target.value }))}
-                    placeholder="@minegocio"
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 text-sm text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20"
-                  />
-                </div>
-              </div>
-
-              {/* WEBHOOK MODE FIELDS */}
-              {form.authMode === "WEBHOOK" && (
-                <div>
-                  <label
-                    htmlFor="acc-webhook"
-                    className="mb-1.5 block text-xs font-medium text-zinc-300"
-                  >
-                    Webhook URL{" "}
-                    <span className="text-zinc-500">(n8n / Make / propio)</span>
-                  </label>
-                  <input
-                    id="acc-webhook"
-                    type="url"
-                    value={form.webhookUrl}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, webhookUrl: e.target.value }))
-                    }
-                    placeholder="https://n8n.tudominio.com/webhook/pulsedeck"
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 font-mono text-xs text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20"
-                  />
-                </div>
-              )}
-
-              {/* NATIVE MODE GUIDE + DYNAMIC PLATFORM FIELDS */}
-              {form.authMode === "NATIVE" && (
-                <div className="space-y-4 rounded-xl border border-indigo-500/20 bg-indigo-500/5 p-3.5">
-                  <div className="flex items-start gap-2.5 text-xs text-indigo-200">
-                    <Info className="mt-0.5 h-4 w-4 shrink-0 text-indigo-400" />
-                    <div>
-                      <p className="font-semibold">{nativeGuide.title}</p>
-                      <p className="mt-0.5 leading-relaxed text-indigo-200/80">
-                        {nativeGuide.guide}
-                      </p>
-                    </div>
-                  </div>
-
-                  {/* External Account ID (IG, LinkedIn, optional YouTube) */}
-                  {(form.platform === "INSTAGRAM" ||
-                    form.platform === "LINKEDIN" ||
-                    form.platform === "YOUTUBE") && (
-                    <div>
-                      <label
-                        htmlFor="acc-external-id"
-                        className="mb-1.5 block text-xs font-medium text-zinc-300"
-                      >
-                        {form.platform === "INSTAGRAM"
-                          ? "IG User ID"
-                          : form.platform === "LINKEDIN"
-                            ? "Author URN"
-                            : "Channel ID (opcional)"}
-                      </label>
-                      <input
-                        id="acc-external-id"
-                        type="text"
-                        required={
-                          form.platform === "INSTAGRAM" ||
-                          form.platform === "LINKEDIN"
-                        }
-                        value={form.externalAccountId}
-                        onChange={(e) =>
-                          setForm((f) => ({
-                            ...f,
-                            externalAccountId: e.target.value,
-                          }))
-                        }
-                        placeholder={
-                          form.platform === "INSTAGRAM"
-                            ? "17841400000000000"
-                            : form.platform === "LINKEDIN"
-                              ? "urn:li:person:AbC123 o urn:li:organization:12345"
-                              : "UCxxxxxxxxxxxxxxxx"
-                        }
-                        className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3 py-2 font-mono text-xs text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20"
-                      />
-                    </div>
-                  )}
-
-                  {/* X OAuth 1.0a extra keys */}
-                  {form.platform === "X" && (
-                    <div className="space-y-3 border-t border-indigo-500/15 pt-3">
-                      <div className="flex items-center justify-between">
-                        <span className="text-[11px] font-medium text-zinc-300">
-                          Claves OAuth 1.0a{" "}
-                          <span className="text-zinc-500">
-                            (opcional, para subir imágenes)
-                          </span>
-                        </span>
-                        {editingAccount?.hasExtraSecrets &&
-                          !form.clearExtraSecrets && (
-                            <button
-                              type="button"
-                              onClick={() =>
-                                setForm((f) => ({
-                                  ...f,
-                                  apiKey: "",
-                                  apiSecret: "",
-                                  accessSecret: "",
-                                  clearExtraSecrets: true,
-                                }))
-                              }
-                              className="text-[11px] text-red-400 hover:text-red-300"
-                            >
-                              Borrar claves OAuth 1.0a
-                            </button>
-                          )}
-                      </div>
-
-                      <div className="grid grid-cols-1 gap-2.5 sm:grid-cols-3">
-                        <input
-                          type="password"
-                          disabled={form.clearExtraSecrets}
-                          value={form.apiKey}
-                          onChange={(e) =>
-                            setForm((f) => ({ ...f, apiKey: e.target.value }))
-                          }
-                          placeholder={
-                            editingAccount?.hasExtraSecrets
-                              ? "API Key (guardada)"
-                              : "API Key"
-                          }
-                          aria-label="X API Key"
-                          className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500/70 disabled:opacity-50"
-                        />
-                        <input
-                          type="password"
-                          disabled={form.clearExtraSecrets}
-                          value={form.apiSecret}
-                          onChange={(e) =>
-                            setForm((f) => ({ ...f, apiSecret: e.target.value }))
-                          }
-                          placeholder={
-                            editingAccount?.hasExtraSecrets
-                              ? "API Secret (guardado)"
-                              : "API Secret"
-                          }
-                          aria-label="X API Secret"
-                          className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500/70 disabled:opacity-50"
-                        />
-                        <input
-                          type="password"
-                          disabled={form.clearExtraSecrets}
-                          value={form.accessSecret}
-                          onChange={(e) =>
-                            setForm((f) => ({
-                              ...f,
-                              accessSecret: e.target.value,
-                            }))
-                          }
-                          placeholder={
-                            editingAccount?.hasExtraSecrets
-                              ? "Access Secret (guardado)"
-                              : "Access Secret"
-                          }
-                          aria-label="X Access Secret"
-                          className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-2.5 py-2 font-mono text-xs text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500/70 disabled:opacity-50"
-                        />
-                      </div>
-                    </div>
-                  )}
-
-                  {/* TikTok Privacy */}
-                  {form.platform === "TIKTOK" && (
-                    <div>
-                      <label
-                        htmlFor="acc-tiktok-privacy"
-                        className="mb-1.5 block text-xs font-medium text-zinc-300"
-                      >
-                        Privacidad por defecto
-                      </label>
-                      <select
-                        id="acc-tiktok-privacy"
-                        value={form.privacyLevel}
-                        onChange={(e) =>
-                          setForm((f) => ({
-                            ...f,
-                            privacyLevel: e.target.value as FormState["privacyLevel"],
-                          }))
-                        }
-                        className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3 py-2 text-xs text-zinc-100 outline-none focus:border-indigo-500/70"
-                      >
-                        <option value="SELF_ONLY">
-                          SELF_ONLY (Solo yo · ideal sin auditoría)
-                        </option>
-                        <option value="PUBLIC_TO_EVERYONE">
-                          PUBLIC_TO_EVERYONE (Público)
-                        </option>
-                        <option value="MUTUAL_FOLLOW_FRIENDS">
-                          MUTUAL_FOLLOW_FRIENDS (Amigos)
-                        </option>
-                        <option value="FOLLOWER_OF_CREATOR">
-                          FOLLOWER_OF_CREATOR (Seguidores)
-                        </option>
-                      </select>
-                    </div>
-                  )}
-
-                  {/* YouTube Privacy + Default Title */}
-                  {form.platform === "YOUTUBE" && (
-                    <div className="grid grid-cols-1 gap-3 sm:grid-cols-2">
-                      <div>
-                        <label
-                          htmlFor="acc-yt-privacy"
-                          className="mb-1.5 block text-xs font-medium text-zinc-300"
-                        >
-                          Privacidad por defecto
-                        </label>
-                        <select
-                          id="acc-yt-privacy"
-                          value={form.privacyStatus}
-                          onChange={(e) =>
-                            setForm((f) => ({
-                              ...f,
-                              privacyStatus: e.target
-                                .value as FormState["privacyStatus"],
-                            }))
-                          }
-                          className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3 py-2 text-xs text-zinc-100 outline-none focus:border-indigo-500/70"
-                        >
-                          <option value="private">private (Privado)</option>
-                          <option value="unlisted">unlisted (Oculto)</option>
-                          <option value="public">public (Público)</option>
-                        </select>
-                      </div>
-
-                      <div>
-                        <label
-                          htmlFor="acc-yt-title"
-                          className="mb-1.5 block text-xs font-medium text-zinc-300"
-                        >
-                          Título fallback (opcional)
-                        </label>
-                        <input
-                          id="acc-yt-title"
-                          type="text"
-                          value={form.defaultTitle}
-                          onChange={(e) =>
-                            setForm((f) => ({
-                              ...f,
-                              defaultTitle: e.target.value,
-                            }))
-                          }
-                          placeholder="Nuevo Short"
-                          className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3 py-2 text-xs text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500/70"
-                        />
-                      </div>
-                    </div>
-                  )}
-                </div>
-              )}
-
-              {/* Access Token */}
-              <div>
-                <div className="mb-1.5 flex items-center justify-between">
-                  <label
-                    htmlFor="acc-token"
-                    className="text-xs font-medium text-zinc-300"
-                  >
-                    Access Token{" "}
-                    <span className="text-zinc-500">
-                      {form.authMode === "NATIVE" ? "(requerido)" : "(opcional)"}
-                    </span>
-                  </label>
-                  {editingAccount?.hasAccessToken && !form.clearAccessToken && (
-                    <button
-                      type="button"
-                      onClick={() =>
-                        setForm((f) => ({
-                          ...f,
-                          accessToken: "",
-                          clearAccessToken: true,
-                        }))
-                      }
-                      className="text-[11px] text-red-400 hover:text-red-300"
-                    >
-                      Quitar token actual ({editingAccount.tokenPreview})
-                    </button>
-                  )}
-                </div>
-
-                <div className="relative">
-                  <input
-                    id="acc-token"
-                    type={showTokenInput ? "text" : "password"}
-                    disabled={form.clearAccessToken}
-                    value={form.accessToken}
-                    onChange={(e) =>
-                      setForm((f) => ({ ...f, accessToken: e.target.value }))
-                    }
-                    placeholder={
-                      form.clearAccessToken
-                        ? "Se eliminará al guardar"
-                        : editingAccount?.hasAccessToken
-                          ? "Dejar vacío para mantener el actual"
-                          : form.authMode === "NATIVE"
-                            ? nativeGuide.tokenHint
-                            : "Bearer token o secreto opcional"
-                    }
-                    autoComplete="new-password"
-                    className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 py-2 pr-10 pl-3 font-mono text-xs text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20 disabled:opacity-50"
-                  />
-                  <button
-                    type="button"
-                    onClick={() => setShowTokenInput((prev) => !prev)}
-                    aria-label={
-                      showTokenInput ? "Ocultar token" : "Mostrar token"
-                    }
-                    className="absolute top-1/2 right-3 -translate-y-1/2 text-zinc-500 hover:text-zinc-300"
-                  >
-                    {showTokenInput ? (
-                      <EyeOff className="h-3.5 w-3.5" />
-                    ) : (
-                      <Eye className="h-3.5 w-3.5" />
-                    )}
-                  </button>
-                </div>
-              </div>
-
-              {/* Optional Refresh Token for Native TikTok / YouTube / X / LinkedIn */}
-              {form.authMode === "NATIVE" &&
-                (form.platform === "TIKTOK" ||
-                  form.platform === "YOUTUBE" ||
-                  form.platform === "X" ||
-                  form.platform === "LINKEDIN") && (
-                  <div>
-                    <div className="mb-1.5 flex items-center justify-between">
-                      <label
-                        htmlFor="acc-refresh-token"
-                        className="text-xs font-medium text-zinc-300"
-                      >
-                        Refresh Token{" "}
-                        <span className="text-zinc-500">(opcional)</span>
-                      </label>
-                      {editingAccount?.hasRefreshToken &&
-                        !form.clearRefreshToken && (
-                          <button
-                            type="button"
-                            onClick={() =>
-                              setForm((f) => ({
-                                ...f,
-                                refreshToken: "",
-                                clearRefreshToken: true,
-                              }))
-                            }
-                            className="text-[11px] text-red-400 hover:text-red-300"
-                          >
-                            Quitar refresh token
-                          </button>
-                        )}
-                    </div>
-                    <input
-                      id="acc-refresh-token"
-                      type="password"
-                      disabled={form.clearRefreshToken}
-                      value={form.refreshToken}
-                      onChange={(e) =>
-                        setForm((f) => ({ ...f, refreshToken: e.target.value }))
-                      }
-                      placeholder={
-                        form.clearRefreshToken
-                          ? "Se eliminará al guardar"
-                          : editingAccount?.hasRefreshToken
-                            ? "Guardado (dejar vacío para mantener)"
-                            : "Refresh token OAuth 2.0"
-                      }
-                      autoComplete="new-password"
-                      className="w-full rounded-xl border border-zinc-800 bg-zinc-900/70 px-3 py-2 font-mono text-xs text-zinc-100 placeholder-zinc-600 outline-none focus:border-indigo-500/70 disabled:opacity-50"
-                    />
-                  </div>
-                )}
-
-              <label className="flex cursor-pointer items-center gap-2.5 text-xs text-zinc-300">
-                <input
-                  type="checkbox"
-                  checked={form.isActive}
-                  onChange={(e) =>
-                    setForm((f) => ({ ...f, isActive: e.target.checked }))
-                  }
-                  className="h-4 w-4 rounded border-zinc-700 bg-zinc-900 accent-indigo-600"
-                />
-                <span>Cuenta activa para programar publicaciones</span>
-              </label>
-
-              {formError && (
-                <div className="rounded-xl border border-red-500/30 bg-red-500/10 px-3 py-2 text-xs text-red-300">
-                  {formError}
-                </div>
-              )}
-
-              <div className="flex items-center justify-end gap-2 border-t border-zinc-800/80 pt-4">
-                <button
-                  type="button"
-                  onClick={closeModal}
-                  className="rounded-xl border border-zinc-800 bg-zinc-900 px-4 py-2 text-xs font-medium text-zinc-300 transition hover:bg-zinc-800"
-                >
-                  Cancelar
-                </button>
-                <button
-                  type="submit"
-                  disabled={saving}
-                  className="inline-flex items-center gap-2 rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white transition hover:bg-indigo-500 disabled:opacity-50"
-                >
-                  {saving && <Loader2 className="h-3.5 w-3.5 animate-spin" />}
-                  <span>
-                    {editingAccount ? "Guardar cambios" : "Crear cuenta"}
-                  </span>
-                </button>
-              </div>
-            </form>
+          <div
+            className="flex max-h-[90dvh] w-full max-w-lg flex-col overflow-hidden rounded-2xl border border-silver bg-white"
+            style={{ boxShadow: "var(--shadow-sm-2)" }}
+          >
+            {modalBody}
           </div>
         </div>
       )}
-
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

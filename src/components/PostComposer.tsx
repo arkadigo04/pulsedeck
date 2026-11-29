@@ -2,9 +2,9 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, DragEvent, ChangeEvent } from "react";
+import { useRef, useState, DragEvent, ChangeEvent, KeyboardEvent } from "react";
 import {
-  AlertTriangle,
+  AlertCircle,
   CalendarClock,
   Check,
   Clock,
@@ -12,16 +12,16 @@ import {
   Film,
   ImagePlus,
   Loader2,
-  PenSquare,
+  PenLine,
   Save,
-  Upload,
   X,
 } from "lucide-react";
+import { toast } from "sonner";
 import { getRestrictiveLimit, PLATFORM_CONFIG } from "@/lib/platforms";
+import { isVideoUrl } from "@/lib/post-ui";
 import type { PublicPost, PublicSocialAccount } from "@/lib/serializers";
 import { PlatformIcon } from "@/components/PlatformIcon";
 import { PostPreview, type PreviewNetwork } from "@/components/PostPreview";
-import { ToastStack, useToasts } from "@/components/Toast";
 
 function toLocalDatetimeValue(isoString: string | null | undefined): string {
   if (!isoString) return "";
@@ -33,7 +33,9 @@ function toLocalDatetimeValue(isoString: string | null | undefined): string {
   )}T${pad(date.getHours())}:${pad(date.getMinutes())}`;
 }
 
-function getQuickScheduleValue(preset: "1h" | "tomorrow_9" | "tomorrow_18"): string {
+function getQuickScheduleValue(
+  preset: "1h" | "tomorrow_9" | "tomorrow_18"
+): string {
   const date = new Date();
   if (preset === "1h") {
     date.setHours(date.getHours() + 1);
@@ -45,14 +47,15 @@ function getQuickScheduleValue(preset: "1h" | "tomorrow_9" | "tomorrow_18"): str
   return toLocalDatetimeValue(date.toISOString());
 }
 
-function isVideoUrl(url: string): boolean {
-  const lower = url.toLowerCase();
-  return lower.endsWith(".mp4") || lower.endsWith(".mov");
-}
-
-function pickInitialPreviewNetwork(accounts: PublicSocialAccount[]): PreviewNetwork {
+function pickInitialPreviewNetwork(
+  accounts: PublicSocialAccount[]
+): PreviewNetwork {
   for (const acc of accounts) {
-    if (acc.platform === "INSTAGRAM" || acc.platform === "X" || acc.platform === "LINKEDIN") {
+    if (
+      acc.platform === "INSTAGRAM" ||
+      acc.platform === "X" ||
+      acc.platform === "LINKEDIN"
+    ) {
       return acc.platform;
     }
   }
@@ -85,8 +88,12 @@ export function PostComposer({
 
   const [selectedIds, setSelectedIds] = useState<string[]>(initialSelectedIds);
   const [content, setContent] = useState(initialPost?.content ?? "");
-  const [mediaUrls, setMediaUrls] = useState<string[]>(initialPost?.mediaUrls ?? []);
-  const [scheduledLocal, setScheduledLocal] = useState<string>(defaultScheduledLocal);
+  const [mediaUrls, setMediaUrls] = useState<string[]>(
+    initialPost?.mediaUrls ?? []
+  );
+  const [scheduledLocal, setScheduledLocal] = useState<string>(
+    defaultScheduledLocal
+  );
 
   const [mobileTab, setMobileTab] = useState<"editor" | "preview">("editor");
   const [previewNetwork, setPreviewNetwork] = useState<PreviewNetwork>(() =>
@@ -95,10 +102,9 @@ export function PostComposer({
 
   const [isDragging, setIsDragging] = useState(false);
   const [uploadingCount, setUploadingCount] = useState(0);
-  const [submittingMode, setSubmittingMode] = useState<"DRAFT" | "SCHEDULED" | null>(
-    null
-  );
-  const { toasts, pushToast, dismissToast } = useToasts();
+  const [submittingMode, setSubmittingMode] = useState<
+    "DRAFT" | "SCHEDULED" | null
+  >(null);
 
   const selectedAccounts = accounts.filter((a) => selectedIds.includes(a.id));
   const { limit: charLimit, platform: limitingPlatform } = getRestrictiveLimit(
@@ -149,12 +155,13 @@ export function PostComposer({
         };
 
         if (!response.ok || !data.url) {
-          pushToast("error", data.error ?? `Error al subir ${file.name}.`);
+          toast.error(data.error ?? `Error al subir ${file.name}.`);
         } else {
           setMediaUrls((prev) => [...prev, data.url!]);
+          toast.success(`${file.name} adjuntado.`);
         }
       } catch {
-        pushToast("error", `Error de red al subir ${file.name}.`);
+        toast.error(`Error de red al subir ${file.name}.`);
       } finally {
         setUploadingCount((c) => Math.max(0, c - 1));
       }
@@ -182,22 +189,21 @@ export function PostComposer({
 
   async function handleSave(targetStatus: "DRAFT" | "SCHEDULED") {
     if (!content.trim() && mediaUrls.length === 0) {
-      pushToast("error", "Escribe un texto o sube al menos un archivo media.");
+      toast.error("Escribe un texto o sube al menos un archivo media.");
       return;
     }
 
     if (targetStatus === "SCHEDULED") {
       if (selectedIds.length === 0) {
-        pushToast("error", "Selecciona al menos una cuenta destino para programar.");
+        toast.error("Selecciona al menos una cuenta destino para programar.");
         return;
       }
       if (!scheduledLocal) {
-        pushToast("error", "Elige una fecha y hora para programar la publicación.");
+        toast.error("Elige una fecha y hora para programar la publicación.");
         return;
       }
       if (isOverLimit) {
-        pushToast(
-          "error",
+        toast.error(
           `El texto supera el límite de ${charLimit} caracteres (${limitingPlatform}).`
         );
         return;
@@ -208,7 +214,7 @@ export function PostComposer({
     if (scheduledLocal) {
       const parsed = new Date(scheduledLocal);
       if (Number.isNaN(parsed.getTime())) {
-        pushToast("error", "La fecha/hora introducida no es válida.");
+        toast.error("La fecha/hora introducida no es válida.");
         return;
       }
       scheduledIso = parsed.toISOString();
@@ -216,7 +222,9 @@ export function PostComposer({
 
     setSubmittingMode(targetStatus);
     try {
-      const endpoint = initialPost ? `/api/posts/${initialPost.id}` : "/api/posts";
+      const endpoint = initialPost
+        ? `/api/posts/${initialPost.id}`
+        : "/api/posts";
       const method = initialPost ? "PATCH" : "POST";
 
       const response = await fetch(endpoint, {
@@ -237,13 +245,12 @@ export function PostComposer({
       };
 
       if (!response.ok || !data.post) {
-        pushToast("error", data.error ?? "No se pudo guardar la publicación.");
+        toast.error(data.error ?? "No se pudo guardar la publicación.");
         setSubmittingMode(null);
         return;
       }
 
-      pushToast(
-        "success",
+      toast.success(
         targetStatus === "SCHEDULED"
           ? "Publicación programada correctamente."
           : "Borrador guardado correctamente."
@@ -252,68 +259,80 @@ export function PostComposer({
       router.push("/calendar");
       router.refresh();
     } catch {
-      pushToast("error", "Error de conexión con el servidor.");
+      toast.error("Error de conexión con el servidor.");
       setSubmittingMode(null);
+    }
+  }
+
+  function handleTextareaKeyDown(event: KeyboardEvent<HTMLTextAreaElement>) {
+    if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
+      event.preventDefault();
+      if (submittingMode !== null || uploadingCount > 0) return;
+      const preferredStatus =
+        scheduledLocal && selectedIds.length > 0 ? "SCHEDULED" : "DRAFT";
+      void handleSave(preferredStatus);
     }
   }
 
   return (
     <div className="space-y-6">
       {/* Header */}
-      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+      <header className="flex flex-col gap-3 sm:flex-row sm:items-end sm:justify-between">
         <div>
-          <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">
+          <h1 className="font-display text-[24px] leading-[1.2] text-ink sm:text-[28px]">
             {initialPost ? "Editar Post" : "Crear Post"}
           </h1>
-          <p className="mt-1 text-sm text-zinc-400">
-            Redacta, adjunta fotos o vídeos y programa en múltiples canales a la vez.
+          <p className="mt-1 text-[14px] text-slate">
+            Estudio de redacción multi-red con vista previa en vivo.
           </p>
         </div>
 
-        {/* Mobile Editor / Preview Tabs */}
-        <div className="grid grid-cols-2 gap-1 rounded-xl border border-zinc-800 bg-zinc-900/80 p-1 lg:hidden">
+        {/* Mobile Editor / Preview Pill Toggle */}
+        <div className="grid grid-cols-2 rounded-full border border-silver bg-white p-1 lg:hidden">
           <button
             type="button"
             onClick={() => setMobileTab("editor")}
-            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
+            className={`kowalski-transition flex min-h-[40px] items-center justify-center gap-1.5 rounded-full text-xs font-medium active:scale-[0.97] ${
               mobileTab === "editor"
-                ? "bg-zinc-800 text-zinc-100"
-                : "text-zinc-400"
+                ? "bg-ink text-white"
+                : "text-slate hover:text-graphite"
             }`}
           >
-            <PenSquare className="h-3.5 w-3.5" />
+            <PenLine className="h-3.5 w-3.5" />
             <span>Editor</span>
           </button>
           <button
             type="button"
             onClick={() => setMobileTab("preview")}
-            className={`flex items-center justify-center gap-1.5 rounded-lg py-2 text-xs font-medium transition ${
+            className={`kowalski-transition flex min-h-[40px] items-center justify-center gap-1.5 rounded-full text-xs font-medium active:scale-[0.97] ${
               mobileTab === "preview"
-                ? "bg-zinc-800 text-zinc-100"
-                : "text-zinc-400"
+                ? "bg-ink text-white"
+                : "text-slate hover:text-graphite"
             }`}
           >
             <Eye className="h-3.5 w-3.5" />
             <span>Vista previa</span>
           </button>
         </div>
-      </div>
+      </header>
 
-      {/* Empty accounts warning */}
+      {/* Empty accounts informational banner */}
       {accounts.length === 0 && (
-        <div className="flex flex-col gap-3 rounded-2xl border border-amber-500/30 bg-amber-500/10 p-4 sm:flex-row sm:items-center sm:justify-between">
-          <div className="flex items-start gap-3">
-            <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0 text-amber-400" />
-            <div className="text-xs text-amber-200">
-              <p className="font-semibold">No tienes cuentas activas conectadas</p>
-              <p className="mt-0.5 text-amber-300/80">
-                Puedes guardar borradores ahora, pero necesitarás al menos una cuenta activa para programar publicaciones.
+        <div className="flex flex-col gap-3 rounded-xl border border-[#0099ff]/25 bg-info-banner p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-2.5 text-xs text-graphite">
+            <AlertCircle className="mt-0.5 h-4 w-4 shrink-0 text-action-blue" />
+            <div>
+              <p className="font-semibold text-ink">
+                No tienes cuentas activas conectadas
+              </p>
+              <p className="mt-0.5 text-slate">
+                Puedes guardar borradores, pero necesitarás al menos una cuenta activa para programar envíos.
               </p>
             </div>
           </div>
           <Link
             href="/accounts"
-            className="inline-flex shrink-0 items-center justify-center rounded-xl bg-amber-500/20 px-3.5 py-2 text-xs font-semibold text-amber-200 ring-1 ring-amber-500/30 transition hover:bg-amber-500/30"
+            className="btn-ghost inline-flex min-h-[44px] shrink-0 items-center justify-center rounded-full bg-white px-4 text-xs font-medium sm:min-h-[36px]"
           >
             Ir a Cuentas →
           </Link>
@@ -322,20 +341,21 @@ export function PostComposer({
 
       {/* Main 2-column workspace */}
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-12">
-        {/* Left: Editor */}
+        {/* Left: Writing Studio */}
         <div
-          className={`space-y-5 lg:col-span-7 ${
+          className={`space-y-4 lg:col-span-7 ${
             mobileTab === "preview" ? "hidden lg:block" : "block"
           }`}
         >
-          {/* Network selector */}
-          <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">
+          {/* Account selector pills */}
+          <div className="space-y-2.5">
+            <div className="flex items-center justify-between">
+              <span className="text-[12px] font-medium text-slate">
                 Cuentas destino
               </span>
-              <span className="text-xs text-zinc-500">
-                {selectedIds.length} seleccionada{selectedIds.length === 1 ? "" : "s"}
+              <span className="tabular-nums text-[12px] text-stone">
+                {selectedIds.length} seleccionada
+                {selectedIds.length === 1 ? "" : "s"}
               </span>
             </div>
 
@@ -343,19 +363,21 @@ export function PostComposer({
               <div className="flex flex-wrap gap-2">
                 {accounts.map((account) => {
                   const selected = selectedIds.includes(account.id);
-                  const cfg = PLATFORM_CONFIG[account.platform];
                   return (
                     <button
                       key={account.id}
                       type="button"
                       onClick={() => toggleAccount(account)}
-                      className={`inline-flex items-center gap-2 rounded-xl border px-3 py-2 text-xs font-medium transition ${
+                      className={`kowalski-transition inline-flex min-h-[44px] items-center gap-2 rounded-full border px-3.5 text-xs font-medium active:scale-[0.97] sm:min-h-[34px] ${
                         selected
-                          ? cfg.pillActiveClass
-                          : "border-zinc-800 bg-zinc-950/70 text-zinc-400 hover:border-zinc-700 hover:text-zinc-200"
+                          ? "border-ink bg-ink text-white"
+                          : "border-silver bg-white text-graphite hover:border-stone/60"
                       }`}
                     >
-                      <PlatformIcon platform={account.platform} className="h-3.5 w-3.5" />
+                      <PlatformIcon
+                        platform={account.platform}
+                        className="h-3.5 w-3.5"
+                      />
                       <span>@{account.handle}</span>
                       {selected && <Check className="h-3.5 w-3.5" />}
                     </button>
@@ -363,180 +385,167 @@ export function PostComposer({
                 })}
               </div>
             ) : (
-              <p className="text-xs text-zinc-500">
+              <p className="text-xs text-slate">
                 No hay cuentas activas todavía.{" "}
-                <Link href="/accounts" className="text-indigo-400 underline">
+                <Link
+                  href="/accounts"
+                  className="font-medium text-action-blue hover:underline"
+                >
                   Añade una aquí
                 </Link>
                 .
               </p>
             )}
-          </section>
+          </div>
 
-          {/* Text editor */}
-          <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5">
-            <div className="mb-2.5 flex items-center justify-between">
-              <label
-                htmlFor="post-content"
-                className="text-xs font-medium uppercase tracking-wider text-zinc-400"
-              >
-                Contenido
-              </label>
-              <span
-                className={`font-mono text-xs ${
-                  isOverLimit
-                    ? "font-semibold text-red-400"
-                    : isNearLimit
-                      ? "text-amber-400"
-                      : "text-zinc-400"
-                }`}
-              >
-                {charCount} / {charLimit}
-                {limitingPlatform ? ` (${PLATFORM_CONFIG[limitingPlatform].shortLabel})` : ""}
-              </span>
-            </div>
-
-            <textarea
-              id="post-content"
-              rows={7}
-              value={content}
-              onChange={(e) => setContent(e.target.value)}
-              placeholder="Escribe el copy de tu publicación, hashtags y llamada a la acción..."
-              className={`w-full resize-y rounded-xl border bg-zinc-950/80 p-3.5 text-sm leading-relaxed text-zinc-100 placeholder-zinc-600 outline-none transition focus:ring-2 ${
-                isOverLimit
-                  ? "border-red-500/60 focus:border-red-500 focus:ring-red-500/20"
-                  : "border-zinc-800 focus:border-indigo-500/70 focus:ring-indigo-500/20"
-              }`}
+          {/* Writing Studio Card */}
+          <section
+            onDragOver={(e) => {
+              e.preventDefault();
+              setIsDragging(true);
+            }}
+            onDragLeave={() => setIsDragging(false)}
+            onDrop={handleDrop}
+            className={`surface-card overflow-hidden transition-shadow ${
+              isDragging ? "ring-2 ring-action-blue/60" : ""
+            }`}
+          >
+            <input
+              ref={fileInputRef}
+              type="file"
+              accept="image/*,video/*"
+              multiple
+              onChange={handleFileChange}
+              className="hidden"
             />
 
-            {isOverLimit && (
-              <p className="mt-2 text-xs text-red-400">
-                Has superado el límite máximo permitido por{" "}
-                {limitingPlatform ? PLATFORM_CONFIG[limitingPlatform].label : "la red"}.
-              </p>
-            )}
-          </section>
-
-          {/* Media uploader */}
-          <section className="rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5">
-            <div className="mb-3 flex items-center justify-between">
-              <span className="text-xs font-medium uppercase tracking-wider text-zinc-400">
-                Multimedia
-              </span>
-              <span className="text-[11px] text-zinc-500">
-                JPG, PNG, WEBP, GIF, MP4, MOV · Máx 50MB
-              </span>
-            </div>
-
-            <div
-              onDragOver={(e) => {
-                e.preventDefault();
-                setIsDragging(true);
-              }}
-              onDragLeave={() => setIsDragging(false)}
-              onDrop={handleDrop}
-              className={`flex flex-col items-center justify-center rounded-xl border border-dashed px-4 py-6 text-center transition ${
-                isDragging
-                  ? "border-indigo-500 bg-indigo-500/10"
-                  : "border-zinc-800 bg-zinc-950/60 hover:border-zinc-700"
-              }`}
-            >
-              <input
-                ref={fileInputRef}
-                type="file"
-                accept="image/*,video/*"
-                multiple
-                onChange={handleFileChange}
-                className="hidden"
+            <div className="p-4 sm:p-6">
+              <textarea
+                id="post-content"
+                aria-label="Contenido del post"
+                rows={8}
+                value={content}
+                onChange={(e) => setContent(e.target.value)}
+                onKeyDown={handleTextareaKeyDown}
+                placeholder="Escribe tu publicación aquí... Arrastra fotos o vídeos encima si quieres adjuntar media."
+                className="w-full resize-y bg-transparent text-base leading-[1.6] text-graphite placeholder-stone outline-none sm:text-[15px]"
               />
 
-              {uploadingCount > 0 ? (
-                <div className="flex items-center gap-2 text-xs text-indigo-300">
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                  <span>Subiendo {uploadingCount} archivo(s)...</span>
-                </div>
-              ) : (
-                <>
-                  <Upload className="h-5 w-5 text-zinc-500" />
-                  <p className="mt-2 text-xs text-zinc-400">
-                    Arrastra archivos aquí o{" "}
-                    <button
-                      type="button"
-                      onClick={() => fileInputRef.current?.click()}
-                      className="font-medium text-indigo-400 hover:text-indigo-300"
+              {isOverLimit && (
+                <p className="mt-2 text-xs font-medium text-[#c5221f]">
+                  Supera el límite máximo de {charLimit} caracteres para{" "}
+                  {limitingPlatform
+                    ? PLATFORM_CONFIG[limitingPlatform].label
+                    : "la red"}
+                  .
+                </p>
+              )}
+
+              {/* Attached Media Grid */}
+              {mediaUrls.length > 0 && (
+                <div className="mt-4 grid grid-cols-2 gap-3 border-t border-silver/70 pt-4 sm:grid-cols-3">
+                  {mediaUrls.map((url) => (
+                    <div
+                      key={url}
+                      className="group relative aspect-square overflow-hidden rounded-xl border border-silver bg-paper"
                     >
-                      selecciona desde tu dispositivo
-                    </button>
-                  </p>
-                  <button
-                    type="button"
-                    onClick={() => fileInputRef.current?.click()}
-                    className="mt-3 inline-flex items-center gap-1.5 rounded-xl border border-zinc-800 bg-zinc-900 px-3.5 py-2 text-xs font-medium text-zinc-200 transition hover:bg-zinc-800"
-                  >
-                    <ImagePlus className="h-3.5 w-3.5" />
-                    <span>Añadir foto o vídeo</span>
-                  </button>
-                </>
+                      {isVideoUrl(url) ? (
+                        <div className="relative h-full w-full">
+                          <video
+                            src={url}
+                            muted
+                            playsInline
+                            className="h-full w-full object-cover"
+                          />
+                          <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-full bg-ink/80 px-2 py-0.5 text-[10px] font-medium text-white">
+                            <Film className="h-3 w-3" />
+                            Vídeo
+                          </span>
+                        </div>
+                      ) : (
+                        /* eslint-disable-next-line @next/next/no-img-element */
+                        <img
+                          src={url}
+                          alt="Archivo adjunto"
+                          className="h-full w-full object-cover"
+                        />
+                      )}
+                      <button
+                        type="button"
+                        onClick={() => removeMedia(url)}
+                        aria-label="Eliminar archivo"
+                        className="kowalski-transition absolute top-2 right-2 flex h-9 w-9 items-center justify-center rounded-full bg-ink/80 text-white backdrop-blur-sm hover:bg-[#c5221f] active:scale-[0.92] sm:h-7 sm:w-7"
+                      >
+                        <X className="h-3.5 w-3.5" />
+                      </button>
+                    </div>
+                  ))}
+                </div>
               )}
             </div>
 
-            {mediaUrls.length > 0 && (
-              <div className="mt-4 grid grid-cols-2 gap-3 sm:grid-cols-3">
-                {mediaUrls.map((url) => (
-                  <div
-                    key={url}
-                    className="group relative aspect-square overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950"
-                  >
-                    {isVideoUrl(url) ? (
-                      <div className="relative h-full w-full">
-                        <video
-                          src={url}
-                          muted
-                          playsInline
-                          className="h-full w-full object-cover"
-                        />
-                        <span className="absolute top-2 left-2 inline-flex items-center gap-1 rounded-md bg-black/70 px-1.5 py-0.5 text-[10px] font-medium text-zinc-200">
-                          <Film className="h-3 w-3" />
-                          Vídeo
-                        </span>
-                      </div>
-                    ) : (
-                      /* eslint-disable-next-line @next/next/no-img-element */
-                      <img
-                        src={url}
-                        alt="Archivo adjunto"
-                        className="h-full w-full object-cover"
-                      />
-                    )}
-                    <button
-                      type="button"
-                      onClick={() => removeMedia(url)}
-                      aria-label="Eliminar archivo"
-                      className="absolute top-2 right-2 flex h-7 w-7 items-center justify-center rounded-full bg-black/75 text-zinc-200 backdrop-blur transition hover:bg-red-600 hover:text-white"
-                    >
-                      <X className="h-3.5 w-3.5" />
-                    </button>
-                  </div>
-                ))}
+            {/* Studio Bottom Bar */}
+            <div className="flex flex-wrap items-center justify-between gap-3 border-t border-silver/80 bg-paper/55 px-4 py-3 sm:px-6">
+              <div className="flex items-center gap-2">
+                <button
+                  type="button"
+                  onClick={() => fileInputRef.current?.click()}
+                  disabled={uploadingCount > 0}
+                  className="btn-ghost inline-flex min-h-[44px] items-center gap-1.5 rounded-full bg-white px-3.5 text-xs font-medium disabled:opacity-50 sm:min-h-[34px]"
+                >
+                  {uploadingCount > 0 ? (
+                    <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                  ) : (
+                    <ImagePlus className="h-3.5 w-3.5" />
+                  )}
+                  <span>
+                    {uploadingCount > 0
+                      ? `Subiendo (${uploadingCount})...`
+                      : "Adjuntar media"}
+                  </span>
+                </button>
+                <span className="hidden text-[11px] text-stone sm:inline">
+                  JPG, PNG, WEBP, GIF, MP4, MOV · Máx 50MB
+                </span>
               </div>
-            )}
+
+              <span
+                className={`tabular-nums text-xs font-medium ${
+                  isOverLimit
+                    ? "text-[#c5221f]"
+                    : isNearLimit
+                      ? "text-[#b45309]"
+                      : "text-slate"
+                }`}
+              >
+                {charCount} / {charLimit}
+                {limitingPlatform
+                  ? ` (${PLATFORM_CONFIG[limitingPlatform].shortLabel})`
+                  : ""}
+              </span>
+            </div>
           </section>
 
-          {/* Scheduling & Actions */}
-          <section className="space-y-4 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5">
-            <div className="flex items-center gap-2 text-xs font-medium uppercase tracking-wider text-zinc-400">
-              <CalendarClock className="h-3.5 w-3.5 text-indigo-400" />
-              <span>Programación (hora local)</span>
-            </div>
+          {/* Scheduling & Actions Card */}
+          <section className="surface-card space-y-4 p-4 sm:p-5">
+            <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
+                <label
+                  htmlFor="schedule-input"
+                  className="inline-flex items-center gap-1.5 text-xs font-medium text-slate"
+                >
+                  <CalendarClock className="h-3.5 w-3.5 text-ink" />
+                  <span>Fecha y hora</span>
+                </label>
 
-            <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
-              <input
-                type="datetime-local"
-                aria-label="Fecha y hora de publicación"
-                value={scheduledLocal}
-                onChange={(e) => setScheduledLocal(e.target.value)}
-                className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 px-3.5 py-2.5 text-sm text-zinc-100 outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20 sm:w-auto sm:min-w-64"
-              />
+                <input
+                  id="schedule-input"
+                  type="datetime-local"
+                  value={scheduledLocal}
+                  onChange={(e) => setScheduledLocal(e.target.value)}
+                  className="kowalski-transition min-h-[44px] w-full rounded-lg border border-silver bg-white px-3 text-base text-graphite outline-none focus:border-ink sm:min-h-[38px] sm:w-auto sm:min-w-60 sm:text-[14px]"
+                />
+              </div>
 
               <div className="flex flex-wrap gap-1.5">
                 {(
@@ -549,44 +558,52 @@ export function PostComposer({
                   <button
                     key={preset.id}
                     type="button"
-                    onClick={() => setScheduledLocal(getQuickScheduleValue(preset.id))}
-                    className="inline-flex items-center gap-1 rounded-xl border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 text-xs text-zinc-300 transition hover:border-zinc-700 hover:bg-zinc-800"
+                    onClick={() =>
+                      setScheduledLocal(getQuickScheduleValue(preset.id))
+                    }
+                    className="btn-ghost inline-flex min-h-[36px] items-center gap-1 rounded-full bg-paper/60 px-3 text-xs font-medium text-graphite sm:min-h-[32px]"
                   >
-                    <Clock className="h-3 w-3 text-zinc-500" />
+                    <Clock className="h-3 w-3 text-stone" />
                     <span>{preset.label}</span>
                   </button>
                 ))}
               </div>
             </div>
 
-            <div className="flex flex-col-reverse gap-2.5 border-t border-zinc-800/70 pt-4 sm:flex-row sm:justify-end">
-              <button
-                type="button"
-                disabled={submittingMode !== null || uploadingCount > 0}
-                onClick={() => handleSave("DRAFT")}
-                className="inline-flex items-center justify-center gap-2 rounded-xl border border-zinc-800 bg-zinc-950 px-4 py-2.5 text-sm font-medium text-zinc-200 transition hover:bg-zinc-800 disabled:opacity-50"
-              >
-                {submittingMode === "DRAFT" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <Save className="h-4 w-4" />
-                )}
-                <span>Guardar borrador</span>
-              </button>
+            <div className="flex flex-col-reverse gap-2.5 border-t border-silver/80 pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <span className="hidden text-[11px] text-stone sm:inline">
+                Atajo: <kbd className="rounded border border-silver bg-paper px-1.5 py-0.5 font-mono text-[10px]">⌘/Ctrl + ↵</kbd> para guardar
+              </span>
 
-              <button
-                type="button"
-                disabled={submittingMode !== null || uploadingCount > 0}
-                onClick={() => handleSave("SCHEDULED")}
-                className="inline-flex items-center justify-center gap-2 rounded-xl bg-indigo-600 px-5 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-500 disabled:opacity-50"
-              >
-                {submittingMode === "SCHEDULED" ? (
-                  <Loader2 className="h-4 w-4 animate-spin" />
-                ) : (
-                  <CalendarClock className="h-4 w-4" />
-                )}
-                <span>Programar publicación</span>
-              </button>
+              <div className="flex flex-col-reverse gap-2 sm:flex-row">
+                <button
+                  type="button"
+                  disabled={submittingMode !== null || uploadingCount > 0}
+                  onClick={() => handleSave("DRAFT")}
+                  className="btn-ghost inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-5 text-[13px] font-medium disabled:opacity-50"
+                >
+                  {submittingMode === "DRAFT" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <Save className="h-4 w-4" />
+                  )}
+                  <span>Guardar borrador</span>
+                </button>
+
+                <button
+                  type="button"
+                  disabled={submittingMode !== null || uploadingCount > 0}
+                  onClick={() => handleSave("SCHEDULED")}
+                  className="btn-ink inline-flex min-h-[44px] items-center justify-center gap-2 rounded-full px-6 text-[13px] font-medium disabled:opacity-50"
+                >
+                  {submittingMode === "SCHEDULED" ? (
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                  ) : (
+                    <CalendarClock className="h-4 w-4" />
+                  )}
+                  <span>Programar publicación</span>
+                </button>
+              </div>
             </div>
           </section>
         </div>
@@ -597,13 +614,12 @@ export function PostComposer({
             mobileTab === "editor" ? "hidden lg:block" : "block"
           }`}
         >
-          <div className="sticky top-6 rounded-2xl border border-zinc-800/80 bg-zinc-900/50 p-5">
+          <div className="surface-card sticky top-6 p-5">
             <div className="mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2 text-sm font-semibold text-zinc-100">
-                <Eye className="h-4 w-4 text-indigo-400" />
-                <span>Vista previa en vivo</span>
-              </div>
-              <span className="text-[11px] text-zinc-500">Mockup visual</span>
+              <h2 className="font-display text-[17px] text-ink">
+                Vista previa
+              </h2>
+              <span className="text-[11px] text-stone">Tiempo real</span>
             </div>
 
             <PostPreview
@@ -616,8 +632,6 @@ export function PostComposer({
           </div>
         </aside>
       </div>
-
-      <ToastStack toasts={toasts} onDismiss={dismissToast} />
     </div>
   );
 }

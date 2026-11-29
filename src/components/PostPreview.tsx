@@ -10,15 +10,11 @@ import {
   Share,
   ThumbsUp,
 } from "lucide-react";
+import { isVideoUrl } from "@/lib/post-ui";
 import type { PublicSocialAccount } from "@/lib/serializers";
 import { PlatformIcon } from "@/components/PlatformIcon";
 
 export type PreviewNetwork = "INSTAGRAM" | "X" | "LINKEDIN";
-
-function isVideoUrl(url: string): boolean {
-  const lower = url.toLowerCase();
-  return lower.endsWith(".mp4") || lower.endsWith(".mov");
-}
 
 function MediaFrame({
   mediaUrls,
@@ -32,7 +28,9 @@ function MediaFrame({
   const extraCount = mediaUrls.length - 1;
 
   return (
-    <div className={`relative overflow-hidden rounded-xl border border-zinc-800 bg-zinc-950 ${aspectClass}`}>
+    <div
+      className={`relative overflow-hidden rounded-xl border border-silver bg-paper ${aspectClass}`}
+    >
       {isVideoUrl(firstUrl) ? (
         <video
           src={firstUrl}
@@ -50,7 +48,7 @@ function MediaFrame({
         />
       )}
       {extraCount > 0 && (
-        <span className="absolute right-2.5 bottom-2.5 rounded-full bg-black/75 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur">
+        <span className="tabular-nums absolute right-2.5 bottom-2.5 rounded-full bg-ink/85 px-2.5 py-1 text-[11px] font-medium text-white backdrop-blur-sm">
           +{extraCount} más
         </span>
       )}
@@ -91,7 +89,7 @@ export function PostPreview({
   return (
     <div className="space-y-4">
       {/* Network Switcher */}
-      <div className="grid grid-cols-3 gap-1.5 rounded-xl border border-zinc-800 bg-zinc-950/90 p-1">
+      <div className="grid grid-cols-3 gap-1 rounded-full border border-silver bg-paper p-1">
         {(
           [
             { id: "INSTAGRAM", label: "Instagram" },
@@ -105,10 +103,10 @@ export function PostPreview({
               key={tab.id}
               type="button"
               onClick={() => onNetworkChange(tab.id)}
-              className={`flex items-center justify-center gap-1.5 rounded-lg py-1.5 text-xs font-medium transition ${
+              className={`kowalski-transition flex min-h-[36px] items-center justify-center gap-1.5 rounded-full text-xs font-medium active:scale-[0.97] ${
                 active
-                  ? "bg-zinc-800 text-zinc-100 shadow-sm"
-                  : "text-zinc-500 hover:text-zinc-300"
+                  ? "bg-white text-ink shadow-sm"
+                  : "text-slate hover:text-graphite"
               }`}
             >
               <PlatformIcon platform={tab.id} className="h-3.5 w-3.5" />
@@ -118,34 +116,35 @@ export function PostPreview({
         })}
       </div>
 
-      {/* Instagram Card Mockup */}
+      {/* Instagram Light Card Mockup */}
       {network === "INSTAGRAM" && (
-        <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-xl">
+        <div className="overflow-hidden rounded-xl border border-silver bg-white">
           <div className="flex items-center justify-between px-4 py-3">
             <div className="flex items-center gap-2.5">
-              <div className="flex h-8 w-8 items-center justify-center rounded-full bg-gradient-to-tr from-amber-500 via-pink-500 to-purple-600 p-[1.5px]">
-                <div className="flex h-full w-full items-center justify-center rounded-full bg-zinc-950 text-[11px] font-semibold text-zinc-100">
-                  {initials}
-                </div>
+              <div className="flex h-8 w-8 items-center justify-center rounded-full border border-silver bg-paper text-[11px] font-semibold text-ink">
+                {initials}
               </div>
               <div>
-                <p className="text-xs font-semibold text-zinc-100">{displayHandle}</p>
-                <p className="text-[10px] text-zinc-500">{displayName}</p>
+                <p className="text-xs font-semibold text-ink">{displayHandle}</p>
+                <p className="text-[11px] text-slate">{displayName}</p>
               </div>
             </div>
-            <MoreHorizontal className="h-4 w-4 text-zinc-500" />
+            <MoreHorizontal className="h-4 w-4 text-stone" />
           </div>
 
           {mediaUrls.length > 0 ? (
-            <MediaFrame mediaUrls={mediaUrls} aspectClass="aspect-square rounded-none border-x-0" />
+            <MediaFrame
+              mediaUrls={mediaUrls}
+              aspectClass="aspect-square rounded-none border-x-0"
+            />
           ) : (
-            <div className="flex aspect-square items-center justify-center border-y border-zinc-800/80 bg-zinc-900/60 text-xs text-zinc-600">
+            <div className="flex aspect-square items-center justify-center border-y border-silver bg-paper/70 text-xs text-stone">
               Sin imagen o vídeo adjunto
             </div>
           )}
 
           <div className="space-y-2.5 p-4">
-            <div className="flex items-center justify-between text-zinc-300">
+            <div className="flex items-center justify-between text-graphite">
               <div className="flex items-center gap-3.5">
                 <Heart className="h-4 w-4" />
                 <MessageCircle className="h-4 w-4" />
@@ -155,10 +154,10 @@ export function PostPreview({
             </div>
             <p
               className={`whitespace-pre-wrap break-words text-xs leading-relaxed ${
-                isPlaceholder ? "text-zinc-600" : "text-zinc-200"
+                isPlaceholder ? "text-stone" : "text-graphite"
               }`}
             >
-              <span className="mr-1.5 font-semibold text-zinc-100">
+              <span className="mr-1.5 font-semibold text-ink">
                 {displayHandle}
               </span>
               {text}
@@ -167,25 +166,25 @@ export function PostPreview({
         </div>
       )}
 
-      {/* X Card Mockup */}
+      {/* X Light Card Mockup */}
       {network === "X" && (
-        <div className="rounded-2xl border border-zinc-800 bg-zinc-950 p-4 shadow-xl">
+        <div className="rounded-xl border border-silver bg-white p-4">
           <div className="flex gap-3">
-            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-zinc-800 text-xs font-semibold text-zinc-100">
+            <div className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-ink text-xs font-semibold text-white">
               {initials}
             </div>
             <div className="min-w-0 flex-1 space-y-2.5">
               <div className="flex items-center gap-1.5 text-xs">
-                <span className="truncate font-semibold text-zinc-100">
+                <span className="truncate font-semibold text-ink">
                   {displayName}
                 </span>
-                <span className="truncate text-zinc-500">@{displayHandle}</span>
-                <span className="text-zinc-600">· ahora</span>
+                <span className="truncate text-slate">@{displayHandle}</span>
+                <span className="text-stone">· ahora</span>
               </div>
 
               <p
                 className={`whitespace-pre-wrap break-words text-[13px] leading-relaxed ${
-                  isPlaceholder ? "text-zinc-600" : "text-zinc-100"
+                  isPlaceholder ? "text-stone" : "text-graphite"
                 }`}
               >
                 {text}
@@ -193,7 +192,7 @@ export function PostPreview({
 
               <MediaFrame mediaUrls={mediaUrls} aspectClass="aspect-video" />
 
-              <div className="flex items-center justify-between pt-1 text-zinc-500">
+              <div className="flex items-center justify-between pt-1 text-slate">
                 <MessageCircle className="h-3.5 w-3.5" />
                 <Repeat2 className="h-3.5 w-3.5" />
                 <Heart className="h-3.5 w-3.5" />
@@ -204,18 +203,18 @@ export function PostPreview({
         </div>
       )}
 
-      {/* LinkedIn Card Mockup */}
+      {/* LinkedIn Light Card Mockup */}
       {network === "LINKEDIN" && (
-        <div className="overflow-hidden rounded-2xl border border-zinc-800 bg-zinc-950 shadow-xl">
+        <div className="overflow-hidden rounded-xl border border-silver bg-white">
           <div className="flex items-center gap-3 p-4 pb-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-sky-500/15 text-xs font-semibold text-sky-300 ring-1 ring-sky-500/30">
+            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg border border-silver bg-paper text-xs font-semibold text-ink">
               {initials}
             </div>
             <div className="min-w-0">
-              <p className="truncate text-xs font-semibold text-zinc-100">
+              <p className="truncate text-xs font-semibold text-ink">
                 {displayName}
               </p>
-              <p className="truncate text-[11px] text-zinc-500">
+              <p className="truncate text-[11px] text-slate">
                 @{displayHandle} · Programado con PulseDeck
               </p>
             </div>
@@ -224,7 +223,7 @@ export function PostPreview({
           <div className="px-4 pb-3">
             <p
               className={`whitespace-pre-wrap break-words text-xs leading-relaxed ${
-                isPlaceholder ? "text-zinc-600" : "text-zinc-200"
+                isPlaceholder ? "text-stone" : "text-graphite"
               }`}
             >
               {text}
@@ -232,10 +231,13 @@ export function PostPreview({
           </div>
 
           {mediaUrls.length > 0 && (
-            <MediaFrame mediaUrls={mediaUrls} aspectClass="aspect-[16/10] rounded-none border-x-0" />
+            <MediaFrame
+              mediaUrls={mediaUrls}
+              aspectClass="aspect-[16/10] rounded-none border-x-0"
+            />
           )}
 
-          <div className="grid grid-cols-3 border-t border-zinc-800/80 px-2 py-2.5 text-[11px] text-zinc-400">
+          <div className="grid grid-cols-3 border-t border-silver px-2 py-2.5 text-[11px] text-slate">
             <div className="flex items-center justify-center gap-1.5">
               <ThumbsUp className="h-3.5 w-3.5" />
               <span>Recomendar</span>

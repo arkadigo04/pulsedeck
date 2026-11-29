@@ -32,16 +32,16 @@ export default async function ComposePage({
 
   if (id && !existingPost) {
     return (
-      <div className="rounded-2xl border border-zinc-800 bg-zinc-900/50 p-8 text-center">
-        <h1 className="text-lg font-semibold text-zinc-100">
+      <div className="surface-card mx-auto max-w-md p-8 text-center">
+        <h1 className="font-display text-[20px] text-ink">
           Publicación no encontrada
         </h1>
-        <p className="mt-1 text-sm text-zinc-400">
+        <p className="mt-1.5 text-[14px] text-slate">
           El borrador o post que intentas editar no existe o fue eliminado.
         </p>
         <Link
           href="/compose"
-          className="mt-5 inline-flex rounded-xl bg-indigo-600 px-4 py-2 text-xs font-medium text-white hover:bg-indigo-500"
+          className="btn-ink mt-6 inline-flex min-h-[44px] items-center rounded-full px-5 text-xs font-medium"
         >
           Crear nuevo post
         </Link>
