@@ -2,7 +2,7 @@
 
 import { useState, FormEvent } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
-import { Activity, Eye, EyeOff, Lock, ArrowRight, Loader2 } from "lucide-react";
+import { Activity, ArrowRight, Eye, EyeOff, Loader2, Lock } from "lucide-react";
 
 export function LoginForm() {
   const router = useRouter();
@@ -46,30 +46,27 @@ export function LoginForm() {
   return (
     <div className="w-full max-w-sm">
       <div className="mb-8 flex flex-col items-center text-center">
-        <div className="mb-4 flex h-12 w-12 items-center justify-center rounded-2xl border border-indigo-500/30 bg-indigo-500/10 shadow-lg shadow-indigo-500/10">
-          <Activity className="h-6 w-6 text-indigo-400" />
+        <div className="mb-4 flex h-11 w-11 items-center justify-center rounded-xl bg-ink text-white shadow-sm">
+          <Activity className="h-5 w-5" strokeWidth={2.2} />
         </div>
-        <h1 className="text-2xl font-semibold tracking-tight text-zinc-100">
+        <h1 className="font-display text-[24px] leading-[1.2] text-ink">
           PulseDeck
         </h1>
-        <p className="mt-1.5 text-sm text-zinc-400">
+        <p className="mt-1.5 text-[14px] text-slate">
           Introduce tu contraseña de acceso para continuar
         </p>
       </div>
 
-      <form
-        onSubmit={handleSubmit}
-        className="rounded-2xl border border-zinc-800/90 bg-zinc-900/70 p-6 shadow-2xl shadow-black/50 backdrop-blur-xl"
-      >
+      <form onSubmit={handleSubmit} className="surface-card p-6 sm:p-7">
         <label
           htmlFor="password"
-          className="mb-2 block text-xs font-medium uppercase tracking-wider text-zinc-400"
+          className="mb-2 block text-[12px] font-medium text-graphite"
         >
           Contraseña
         </label>
 
         <div className="relative">
-          <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-zinc-500" />
+          <Lock className="pointer-events-none absolute top-1/2 left-3.5 h-4 w-4 -translate-y-1/2 text-stone" />
           <input
             id="password"
             name="password"
@@ -80,13 +77,13 @@ export function LoginForm() {
             autoComplete="current-password"
             autoFocus
             required
-            className="w-full rounded-xl border border-zinc-800 bg-zinc-950/90 py-2.5 pr-10 pl-10 text-sm text-zinc-100 placeholder-zinc-600 transition outline-none focus:border-indigo-500/70 focus:ring-2 focus:ring-indigo-500/20"
+            className="kowalski-transition min-h-[44px] w-full rounded-lg border border-silver bg-white py-2.5 pr-12 pl-10 text-base text-graphite placeholder-stone outline-none focus:border-ink focus:ring-2 focus:ring-ink/10 sm:text-[14px]"
           />
           <button
             type="button"
             onClick={() => setShowPassword((prev) => !prev)}
             aria-label={showPassword ? "Ocultar contraseña" : "Mostrar contraseña"}
-            className="absolute top-1/2 right-3 -translate-y-1/2 text-zinc-500 transition hover:text-zinc-300"
+            className="kowalski-transition absolute top-1/2 right-1 flex h-10 w-10 -translate-y-1/2 items-center justify-center rounded-md text-slate hover:text-ink active:scale-[0.95]"
           >
             {showPassword ? (
               <EyeOff className="h-4 w-4" />
@@ -99,7 +96,7 @@ export function LoginForm() {
         {error && (
           <div
             role="alert"
-            className="mt-3 rounded-lg border border-red-500/25 bg-red-500/10 px-3 py-2 text-xs text-red-300"
+            className="mt-3 rounded-lg border border-[#ea4335]/30 bg-[#fef2f2] px-3 py-2 text-[12px] text-[#c5221f]"
           >
             {error}
           </div>
@@ -108,23 +105,23 @@ export function LoginForm() {
         <button
           type="submit"
           disabled={isLoading || password.length === 0}
-          className="mt-5 flex w-full items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-medium text-white shadow-lg shadow-indigo-600/20 transition hover:bg-indigo-500 disabled:cursor-not-allowed disabled:opacity-50"
+          className="btn-ink mt-5 flex min-h-[44px] w-full items-center justify-center gap-2 rounded-full px-6 text-[14px] font-medium disabled:cursor-not-allowed disabled:opacity-45"
         >
           {isLoading ? (
             <>
               <Loader2 className="h-4 w-4 animate-spin" />
-              Verificando...
+              <span>Verificando...</span>
             </>
           ) : (
             <>
-              Entrar
+              <span>Entrar</span>
               <ArrowRight className="h-4 w-4" />
             </>
           )}
         </button>
       </form>
 
-      <p className="mt-6 text-center text-xs text-zinc-600">
+      <p className="mt-6 text-center text-[12px] text-stone">
         Instancia self-hosted · Sesión segura HTTP-only
       </p>
     </div>

@@ -3,6 +3,8 @@
 import { useRouter } from "next/navigation";
 import { useState } from "react";
 import { Loader2, Send } from "lucide-react";
+import { toast } from "sonner";
+import type { PublicPost } from "@/lib/serializers";
 
 export function DashboardPublishButton({ postId }: { postId: string }) {
   const router = useRouter();
@@ -11,8 +13,29 @@ export function DashboardPublishButton({ postId }: { postId: string }) {
   async function handlePublish() {
     setLoading(true);
     try {
-      await fetch(`/api/posts/${postId}/publish`, { method: "POST" });
+      const response = await fetch(`/api/posts/${postId}/publish`, {
+        method: "POST",
+      });
+      const data = (await response.json()) as {
+        post?: PublicPost;
+        error?: string;
+      };
+
+      if (!response.ok || !data.post) {
+        toast.error(data.error ?? "No se pudo publicar el post.");
+        return;
+      }
+
+      if (data.post.status === "PUBLISHED") {
+        toast.success("Publicación enviada correctamente.");
+      } else {
+        toast.error(
+          data.post.errorMessage ?? "Algunas cuentas fallaron al publicar."
+        );
+      }
       router.refresh();
+    } catch {
+      toast.error("Error de red al intentar publicar.");
     } finally {
       setLoading(false);
     }
@@ -23,14 +46,14 @@ export function DashboardPublishButton({ postId }: { postId: string }) {
       type="button"
       onClick={handlePublish}
       disabled={loading}
-      className="inline-flex items-center gap-1 rounded-lg bg-indigo-600/90 px-2.5 py-1.5 text-[11px] font-medium text-white transition hover:bg-indigo-500 disabled:opacity-50"
+      className="btn-ink inline-flex min-h-[44px] items-center justify-center gap-1.5 rounded-full px-3.5 text-xs font-medium disabled:opacity-50 sm:min-h-[34px]"
     >
       {loading ? (
-        <Loader2 className="h-3 w-3 animate-spin" />
+        <Loader2 className="h-3.5 w-3.5 animate-spin" />
       ) : (
-        <Send className="h-3 w-3" />
+        <Send className="h-3.5 w-3.5" />
       )}
-      <span>Publicar ahora</span>
+      <span>Publicar</span>
     </button>
   );
 }

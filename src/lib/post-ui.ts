@@ -6,23 +6,23 @@ export const POST_STATUS_META: Record<
 > = {
   DRAFT: {
     label: "Borrador",
-    badgeClass: "border-zinc-700 bg-zinc-800/80 text-zinc-300",
-    dotClass: "bg-zinc-400",
+    badgeClass: "border-silver bg-paper text-slate",
+    dotClass: "bg-stone",
   },
   SCHEDULED: {
     label: "Programado",
-    badgeClass: "border-indigo-500/30 bg-indigo-500/15 text-indigo-300",
-    dotClass: "bg-indigo-400",
+    badgeClass: "border-[#0099ff]/25 bg-info-banner text-[#007acc]",
+    dotClass: "bg-action-blue",
   },
   PUBLISHED: {
     label: "Publicado",
-    badgeClass: "border-emerald-500/30 bg-emerald-500/15 text-emerald-300",
-    dotClass: "bg-emerald-400",
+    badgeClass: "border-silver bg-white text-graphite",
+    dotClass: "bg-[#34a853]",
   },
   FAILED: {
     label: "Fallido",
-    badgeClass: "border-red-500/30 bg-red-500/15 text-red-300",
-    dotClass: "bg-red-400",
+    badgeClass: "border-[#ea4335]/30 bg-[#fef2f2] text-[#c5221f]",
+    dotClass: "bg-[#ea4335]",
   },
 };
 

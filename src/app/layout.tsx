@@ -1,5 +1,21 @@
 import type { Metadata, Viewport } from "next";
+import { Cal_Sans, Inter } from "next/font/google";
+import { Toaster } from "sonner";
 import "./globals.css";
+
+const calSans = Cal_Sans({
+  weight: "400",
+  subsets: ["latin"],
+  variable: "--font-cal-sans",
+  display: "swap",
+});
+
+const inter = Inter({
+  subsets: ["latin"],
+  weight: ["300", "400", "500", "600"],
+  variable: "--font-inter",
+  display: "swap",
+});
 
 export const metadata: Metadata = {
   title: {
@@ -12,7 +28,7 @@ export const metadata: Metadata = {
   appleWebApp: {
     capable: true,
     title: "PulseDeck",
-    statusBarStyle: "black-translucent",
+    statusBarStyle: "default",
   },
   icons: {
     icon: [
@@ -31,7 +47,7 @@ export const viewport: Viewport = {
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover",
-  themeColor: "#09090b",
+  themeColor: "#f4f4f4",
 };
 
 export default function RootLayout({
@@ -40,9 +56,27 @@ export default function RootLayout({
   children: React.ReactNode;
 }>) {
   return (
-    <html lang="es" className="dark h-full antialiased">
-      <body className="min-h-full bg-zinc-950 font-sans text-zinc-100 selection:bg-indigo-500/30 selection:text-indigo-200">
+    <html
+      lang="es"
+      className={`${calSans.variable} ${inter.variable} h-full antialiased`}
+    >
+      <body className="min-h-full bg-paper font-sans text-graphite selection:bg-ink selection:text-white">
         {children}
+        <Toaster
+          position="bottom-right"
+          toastOptions={{
+            style: {
+              background: "#ffffff",
+              color: "#242424",
+              border: "1px solid #e5e7eb",
+              borderRadius: "12px",
+              boxShadow:
+                "rgba(19, 19, 22, 0.7) 0px 1px 5px -4px, rgba(34, 42, 53, 0.1) 0px 0px 0px 1px, rgba(34, 42, 53, 0.05) 0px 4px 8px 0px",
+              fontFamily: "var(--font-sans)",
+              fontSize: "13px",
+            },
+          }}
+        />
       </body>
     </html>
   );
