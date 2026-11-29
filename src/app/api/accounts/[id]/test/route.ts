@@ -8,17 +8,52 @@ import {
 import { buildOAuth1Header } from "@/lib/publishers/x";
 import { isValidHttpUrl } from "@/lib/serializers";
 
+interface TestResult {
+  ok: boolean;
+  upstreamStatus: number | null;
+  authMethodUsed: string;
+  detail?: string;
+  error?: string;
+}
+
+function formatXError(
+  data: Record<string, unknown> | null,
+  status: number,
+  authMethodUsed: string
+): string {
+  const title = typeof data?.title === "string" ? data.title.trim() : "";
+  const detail = typeof data?.detail === "string" ? data.detail.trim() : "";
+
+  let firstErrorMsg = "";
+  if (Array.isArray(data?.errors) && data.errors.length > 0) {
+    const first = data.errors[0];
+    if (first && typeof first === "object") {
+      const msg = (first as Record<string, unknown>).message;
+      if (typeof msg === "string") firstErrorMsg = msg.trim();
+    }
+  }
+
+  const message =
+    detail ||
+    firstErrorMsg ||
+    extractApiError(data, `Error de autenticación o permisos en X`);
+  const titlePart = title ? ` (${title})` : "";
+
+  return `[${authMethodUsed}] HTTP ${status}${titlePart}: ${message}`;
+}
+
 async function testNativeConnection(account: {
   platform: string;
   externalAccountId: string | null;
   accessToken: string | null;
   configJson: string | null;
-}): Promise<{ ok: boolean; status: number; detail?: string; error?: string }> {
+}): Promise<TestResult> {
   const accessToken = account.accessToken?.trim();
   if (!accessToken) {
     return {
       ok: false,
-      status: 400,
+      upstreamStatus: null,
+      authMethodUsed: "none",
       error: "Falta el Access Token para verificar la conexión nativa.",
     };
   }
@@ -28,11 +63,13 @@ async function testNativeConnection(account: {
   try {
     switch (account.platform) {
       case "INSTAGRAM": {
+        const authMethodUsed = "Meta Graph OAuth";
         const igUserId = account.externalAccountId?.trim();
         if (!igUserId) {
           return {
             ok: false,
-            status: 400,
+            upstreamStatus: null,
+            authMethodUsed,
             error: "Falta el IG User ID (externalAccountId) de Instagram.",
           };
         }
@@ -44,7 +81,8 @@ async function testNativeConnection(account: {
         if (!res.ok) {
           return {
             ok: false,
-            status: 502,
+            upstreamStatus: res.status,
+            authMethodUsed,
             error: extractApiError(data, `Meta Graph API HTTP ${res.status}`),
           };
         }
@@ -54,24 +92,50 @@ async function testNativeConnection(account: {
             : `ID ${String(data?.id ?? igUserId)}`;
         return {
           ok: true,
-          status: res.status,
+          upstreamStatus: res.status,
+          authMethodUsed,
           detail: `Conectado como ${username}`,
         };
       }
 
       case "X": {
+        const apiKey = config.apiKey?.trim() ?? "";
+        const apiSecret = config.apiSecret?.trim() ?? "";
+        const accessSecret = config.accessSecret?.trim() ?? "";
+
+        const missingOAuth1 = [
+          !apiKey ? "API Key" : null,
+          !apiSecret ? "API Secret" : null,
+          !accessSecret ? "Access Secret" : null,
+        ].filter((item): item is string => Boolean(item));
+
+        const looksLikeOAuth1Token = /^\d+-/.test(accessToken);
+        const hasPartialOAuth1 = missingOAuth1.length > 0 && missingOAuth1.length < 3;
+
+        if (missingOAuth1.length > 0 && (looksLikeOAuth1Token || hasPartialOAuth1)) {
+          return {
+            ok: false,
+            upstreamStatus: null,
+            authMethodUsed: "OAuth 1.0a",
+            error: `[OAuth 1.0a] Faltan claves requeridas para este token: ${missingOAuth1.join(
+              ", "
+            )}. Edita la cuenta y guárdalas en la sección OAuth 1.0a.`,
+          };
+        }
+
+        const useOAuth1 = missingOAuth1.length === 0;
+        const authMethodUsed = useOAuth1 ? "OAuth 1.0a" : "Bearer";
         const endpoint = "https://api.x.com/2/users/me";
-        const authHeader =
-          config.apiKey && config.apiSecret && config.accessSecret
-            ? buildOAuth1Header({
-                method: "GET",
-                url: endpoint,
-                consumerKey: config.apiKey,
-                consumerSecret: config.apiSecret,
-                token: accessToken,
-                tokenSecret: config.accessSecret,
-              })
-            : `Bearer ${accessToken}`;
+        const authHeader = useOAuth1
+          ? buildOAuth1Header({
+              method: "GET",
+              url: endpoint,
+              consumerKey: apiKey,
+              consumerSecret: apiSecret,
+              token: accessToken,
+              tokenSecret: accessSecret,
+            })
+          : `Bearer ${accessToken}`;
 
         const res = await fetch(endpoint, {
           headers: { Authorization: authHeader },
@@ -81,8 +145,9 @@ async function testNativeConnection(account: {
         if (!res.ok) {
           return {
             ok: false,
-            status: 502,
-            error: extractApiError(data, `X API HTTP ${res.status}`),
+            upstreamStatus: res.status,
+            authMethodUsed,
+            error: formatXError(data, res.status, authMethodUsed),
           };
         }
         const userObj =
@@ -95,12 +160,14 @@ async function testNativeConnection(account: {
             : "usuario X";
         return {
           ok: true,
-          status: res.status,
-          detail: `Conectado como ${username}`,
+          upstreamStatus: res.status,
+          authMethodUsed,
+          detail: `Conectado como ${username} [${authMethodUsed}]`,
         };
       }
 
       case "LINKEDIN": {
+        const authMethodUsed = "Bearer";
         const res = await fetch("https://api.linkedin.com/v2/userinfo", {
           headers: { Authorization: `Bearer ${accessToken}` },
           signal: AbortSignal.timeout(10000),
@@ -109,7 +176,8 @@ async function testNativeConnection(account: {
         if (!res.ok) {
           return {
             ok: false,
-            status: 502,
+            upstreamStatus: res.status,
+            authMethodUsed,
             error: extractApiError(data, `LinkedIn API HTTP ${res.status}`),
           };
         }
@@ -120,12 +188,14 @@ async function testNativeConnection(account: {
           "LinkedIn";
         return {
           ok: true,
-          status: res.status,
+          upstreamStatus: res.status,
+          authMethodUsed,
           detail: `Conectado como ${label}`,
         };
       }
 
       case "TIKTOK": {
+        const authMethodUsed = "Bearer";
         const res = await fetch(
           "https://open.tiktokapis.com/v2/user/info/?fields=open_id,display_name",
           {
@@ -147,7 +217,8 @@ async function testNativeConnection(account: {
         if (!res.ok || (code && code !== "ok")) {
           return {
             ok: false,
-            status: 502,
+            upstreamStatus: res.status,
+            authMethodUsed,
             error: extractApiError(data, `TikTok API HTTP ${res.status}`),
           };
         }
@@ -165,12 +236,14 @@ async function testNativeConnection(account: {
           "TikTok";
         return {
           ok: true,
-          status: res.status,
+          upstreamStatus: res.status,
+          authMethodUsed,
           detail: `Conectado como ${displayName}`,
         };
       }
 
       case "YOUTUBE": {
+        const authMethodUsed = "Bearer";
         const res = await fetch(
           "https://www.googleapis.com/youtube/v3/channels?part=snippet&mine=true",
           {
@@ -182,7 +255,8 @@ async function testNativeConnection(account: {
         if (!res.ok) {
           return {
             ok: false,
-            status: 502,
+            upstreamStatus: res.status,
+            authMethodUsed,
             error: extractApiError(data, `YouTube API HTTP ${res.status}`),
           };
         }
@@ -199,7 +273,8 @@ async function testNativeConnection(account: {
           typeof snippet?.title === "string" ? snippet.title : "Canal YouTube";
         return {
           ok: true,
-          status: res.status,
+          upstreamStatus: res.status,
+          authMethodUsed,
           detail: `Conectado como ${channelTitle}`,
         };
       }
@@ -207,7 +282,8 @@ async function testNativeConnection(account: {
       default:
         return {
           ok: false,
-          status: 400,
+          upstreamStatus: null,
+          authMethodUsed: "none",
           error: `Plataforma no soportada para prueba nativa: ${account.platform}`,
         };
     }
@@ -215,7 +291,8 @@ async function testNativeConnection(account: {
     const reason = err instanceof Error ? err.message : "Error de conexión";
     return {
       ok: false,
-      status: 502,
+      upstreamStatus: null,
+      authMethodUsed: account.platform,
       error: `Error verificando conexión nativa: ${reason}`,
     };
   }
@@ -229,28 +306,43 @@ export async function POST(
 
   const account = await prisma.socialAccount.findUnique({ where: { id } });
   if (!account) {
-    return NextResponse.json({ error: "Cuenta no encontrada." }, { status: 404 });
+    return NextResponse.json(
+      { ok: false, error: "Cuenta no encontrada.", upstreamStatus: null, authMethodUsed: null },
+      { status: 404 }
+    );
   }
 
   if (account.authMode === "NATIVE") {
     const result = await testNativeConnection(account);
     if (!result.ok) {
       return NextResponse.json(
-        { ok: false, error: result.error ?? "No se pudo verificar la conexión." },
-        { status: result.status }
+        {
+          ok: false,
+          error: result.error ?? "No se pudo verificar la conexión.",
+          upstreamStatus: result.upstreamStatus,
+          authMethodUsed: result.authMethodUsed,
+        },
+        { status: 200 }
       );
     }
     return NextResponse.json({
       ok: true,
       detail: result.detail,
       message: result.detail,
+      upstreamStatus: result.upstreamStatus,
+      authMethodUsed: result.authMethodUsed,
     });
   }
 
   if (!account.webhookUrl || !isValidHttpUrl(account.webhookUrl)) {
     return NextResponse.json(
-      { error: "Esta cuenta no tiene un Webhook URL válido configurado." },
-      { status: 400 }
+      {
+        ok: false,
+        error: "Esta cuenta no tiene un Webhook URL válido configurado.",
+        upstreamStatus: null,
+        authMethodUsed: "WEBHOOK",
+      },
+      { status: 200 }
     );
   }
 
@@ -281,16 +373,18 @@ export async function POST(
       return NextResponse.json(
         {
           ok: false,
-          status: response.status,
-          error: `El webhook respondió con código HTTP ${response.status}.`,
+          upstreamStatus: response.status,
+          authMethodUsed: "WEBHOOK",
+          error: `[Webhook] El endpoint respondió con código HTTP ${response.status}.`,
         },
-        { status: 502 }
+        { status: 200 }
       );
     }
 
     return NextResponse.json({
       ok: true,
-      status: response.status,
+      upstreamStatus: response.status,
+      authMethodUsed: "WEBHOOK",
       detail: `Webhook respondió correctamente (HTTP ${response.status}).`,
       message: `Webhook respondió correctamente (HTTP ${response.status}).`,
     });
@@ -298,8 +392,13 @@ export async function POST(
     const reason =
       err instanceof Error ? err.message : "No se pudo conectar con el webhook.";
     return NextResponse.json(
-      { ok: false, error: `Error al enviar test: ${reason}` },
-      { status: 502 }
+      {
+        ok: false,
+        upstreamStatus: null,
+        authMethodUsed: "WEBHOOK",
+        error: `[Webhook] Error al enviar test: ${reason}`,
+      },
+      { status: 200 }
     );
   }
 }

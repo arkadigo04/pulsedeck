@@ -24,15 +24,20 @@ export function buildOAuth1Header(params: {
   token: string;
   tokenSecret: string;
 }): string {
+  const consumerKey = params.consumerKey.trim();
+  const consumerSecret = params.consumerSecret.trim();
+  const token = params.token.trim();
+  const tokenSecret = params.tokenSecret.trim();
+
   const parsedUrl = new URL(params.url);
   const baseUrl = `${parsedUrl.origin}${parsedUrl.pathname}`;
 
   const oauthParams: Record<string, string> = {
-    oauth_consumer_key: params.consumerKey,
+    oauth_consumer_key: consumerKey,
     oauth_nonce: crypto.randomBytes(16).toString("hex"),
     oauth_signature_method: "HMAC-SHA1",
     oauth_timestamp: String(Math.floor(Date.now() / 1000)),
-    oauth_token: params.token,
+    oauth_token: token,
     oauth_version: "1.0",
   };
 
@@ -44,7 +49,13 @@ export function buildOAuth1Header(params: {
     allPairs.push([percentEncode(k), percentEncode(v)]);
   }
 
-  allPairs.sort((a, b) => (a[0] === b[0] ? a[1].localeCompare(b[1]) : a[0].localeCompare(b[1])));
+  allPairs.sort((a, b) => {
+    if (a[0] < b[0]) return -1;
+    if (a[0] > b[0]) return 1;
+    if (a[1] < b[1]) return -1;
+    if (a[1] > b[1]) return 1;
+    return 0;
+  });
   const paramString = allPairs.map(([k, v]) => `${k}=${v}`).join("&");
 
   const baseString = [
@@ -53,8 +64,8 @@ export function buildOAuth1Header(params: {
     percentEncode(paramString),
   ].join("&");
 
-  const signingKey = `${percentEncode(params.consumerSecret)}&${percentEncode(
-    params.tokenSecret
+  const signingKey = `${percentEncode(consumerSecret)}&${percentEncode(
+    tokenSecret
   )}`;
   const signature = crypto
     .createHmac("sha1", signingKey)
@@ -140,14 +151,31 @@ export class XPublisher implements PlatformPublisher {
       };
     }
 
-    const { apiKey, apiSecret, accessSecret } = context.config;
-    const hasOAuth1 = Boolean(apiKey && apiSecret && accessSecret);
+    const apiKey = context.config.apiKey?.trim() ?? "";
+    const apiSecret = context.config.apiSecret?.trim() ?? "";
+    const accessSecret = context.config.accessSecret?.trim() ?? "";
+    const missingOAuth1 = [
+      !apiKey ? "API Key" : null,
+      !apiSecret ? "API Secret" : null,
+      !accessSecret ? "Access Secret" : null,
+    ].filter((item): item is string => Boolean(item));
+    const hasOAuth1 = missingOAuth1.length === 0;
+    const looksLikeOAuth1Token = /^\d+-/.test(accessToken);
+
+    if (!hasOAuth1 && (looksLikeOAuth1Token || missingOAuth1.length < 3)) {
+      return {
+        success: false,
+        error: `[OAuth 1.0a] Faltan claves requeridas para este Access Token: ${missingOAuth1.join(
+          ", "
+        )}.`,
+      };
+    }
 
     try {
       const mediaIds: string[] = [];
 
       if (context.rawMediaUrls.length > 0) {
-        if (!hasOAuth1 || !apiKey || !apiSecret || !accessSecret) {
+        if (!hasOAuth1) {
           return {
             success: false,
             error:

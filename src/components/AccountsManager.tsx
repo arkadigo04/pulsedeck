@@ -325,15 +325,31 @@ export function AccountsManager({
       const response = await fetch(`/api/accounts/${account.id}/test`, {
         method: "POST",
       });
-      const data = (await response.json()) as {
+      const rawText = await response.text();
+      let data: {
         ok?: boolean;
         detail?: string;
         message?: string;
         error?: string;
-      };
+        upstreamStatus?: number | null;
+        authMethodUsed?: string | null;
+      } = {};
+
+      if (rawText) {
+        try {
+          data = JSON.parse(rawText) as typeof data;
+        } catch {
+          data = {
+            ok: false,
+            error: `Respuesta inesperada (HTTP ${response.status}): ${rawText.slice(0, 180)}`,
+          };
+        }
+      }
 
       if (!response.ok || !data.ok) {
-        toast.error(data.error ?? "No se pudo verificar la conexión.");
+        toast.error(
+          data.error ?? `No se pudo verificar la conexión (HTTP ${response.status}).`
+        );
         return;
       }
 
@@ -341,7 +357,7 @@ export function AccountsManager({
         data.detail ?? data.message ?? "Conexión verificada con éxito."
       );
     } catch {
-      toast.error("Error al contactar con el endpoint de prueba.");
+      toast.error("Error de red al contactar con el servidor de prueba.");
     } finally {
       setTestingId(null);
     }
